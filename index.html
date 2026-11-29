@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>发布云端待办 · 超话随手记</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./jsQR.js" defer></script>
+<script src="./admin.js" type="module"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="top">
+    <div><span class="brand">超话随手记</span><h1>发布云端待办</h1></div>
+    <button id="logout" type="button" hidden>退出登录</button>
+  </header>
+  <form id="login" class="card stack">
+    <h2>管理员登录</h2>
+    <label>GitHub 发布令牌<input name="token" type="password" autocomplete="off" required></label>
+    <p class="muted">使用你的 GitHub 账号创建仅用于待办仓库、具有 Contents 读写权限的细粒度令牌。</p>
+    <div class="actions">
+      <button type="submit" class="primary">验证并进入</button>
+      <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建 GitHub 令牌</a>
+    </div>
+    <p id="login-status" class="status" role="status"></p>
+  </form>
+  <section class="card result stack" id="result" hidden aria-labelledby="published">
+    <h2 id="published">已发布</h2>
+    <p id="published-summary"></p>
+    <p class="muted">GitHub Pages 更新后，App 刷新即可收到任务。</p>
+    <div id="key-panel" class="stack" hidden>
+      <label>任务密钥<input id="key" readonly></label>
+      <div class="actions"><button type="button" id="copy">复制密钥</button><span id="copy-status" role="status"></span></div>
+      <p class="muted">请现在复制并发给需要查看链接的人。密钥只在发布成功时显示。</p>
+    </div>
+    <div class="actions"><button type="button" id="next">新建任务</button></div>
+  </section>
+  <form id="editor" class="stack" hidden>
+    <section class="card stack" aria-labelledby="task-heading">
+      <h2 id="task-heading">任务设置</h2>
+      <label>任务名称<input name="name" maxlength="100" placeholder="默认使用创建时间"></label>
+      <label class="toggle"><input name="requiresKey" type="checkbox"> 查看链接需要密钥</label>
+      <p class="muted">未启用密钥时，发布的链接可公开读取。</p>
+      <fieldset id="task-marks"></fieldset>
+    </section>
+    <section class="card stack" aria-labelledby="links-heading">
+      <h2 id="links-heading">链接与二维码</h2>
+      <label>批量粘贴链接<textarea id="paste" rows="3" placeholder="每行一个链接，也可用空格分隔"></textarea></label>
+      <div class="actions">
+        <button id="add" type="button">添加链接</button>
+        <label class="file-label">选择二维码图片<input id="files" type="file" accept="image/*" multiple></label>
+        <span class="muted">每次最多 9 张图片</span>
+      </div>
+      <p class="status" id="import-status" role="status"></p>
+      <div id="links" class="stack"></div>
+    </section>
+    <div class="footer actions"><button id="publish" class="primary" type="submit">发布任务</button><p class="status" id="publish-status" role="status"></p></div>
+  </form>
+</main>
+</body>
+</html>
