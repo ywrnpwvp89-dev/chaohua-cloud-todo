@@ -1,1 +1,10 @@
-{"architecture":"arm64","bundleIdentifier":"com.felixhe.chaohuadesk.port","downloadURL":"https://ug.link/4800-zouhefei/filemgr/share-download/?id=51716129df6f449dbfe3b4ab61a6e86d","minimumSystemVersion":"14.0","notes":"1.2.1.5 合并结果\n- 云待办改为 1–18 号单选，提供已核实的具体原因。App 显示最近五批，管理员可查完整发布历史。已从 GitHub 恢复五批记录，其中四批加密。\n- 微博任务嵌入主界面，沿用云端默认分类，可按账号逐条核对，再整批确认。右栏显示队列进度，明确失败可重试一次。最后一步仍需在微博表单中手动提交，测试期间没有发送真实投诉。\n- 排行榜限已登记设备和管理员访问。现有设备可沿用登记，新设备凭管理员邀请码加入。注册新 App 账号时可选择承接原计数或清零，榜单随之同步。","platform":"macOS","publishedAt":"2026-11-29T16:09:25Z","version":"1.2.1.5"}
+{
+  "bundleIdentifier": "com.felixhe.chaohuadesk.port",
+  "version": "1.2.1.5",
+  "platform": "macOS",
+  "architecture": "arm64",
+  "minimumSystemVersion": "14.0",
+  "downloadURL": "https://chaohua-ranking-api.pages.dev/downloads/v1.2.1.5/Chaohua-v1.2.1.5-macOS-arm64.pkg",
+  "notes": "云端待办保留最近五批任务及完整管理员历史。微博任务在 App 主界面按账号核对投诉类型与具体原因，审核确认后排队执行；明确失败最多重试一次，最终发送需在微博表单确认。排行榜数据保存在私有 GitHub 仓库，总榜免登录匿名只读；设备同步与管理员操作仍验证身份。注册 App 账号可选择承接或清零活动数据。包含启动更新提示与版本更新说明。",
+  "publishedAt": "2026-11-29T16:34:37Z"
+}

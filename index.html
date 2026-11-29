@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://api.github.com https://chaohua-ranking-api.pages.dev; base-uri 'none'; form-action 'none'">
 <title>发布云端待办 · 超话随手记</title>
 <link rel="stylesheet" href="./style.css">
 <script src="./jsQR.js" defer></script>
@@ -22,6 +22,7 @@
     <p class="muted">使用你的 GitHub 账号创建仅用于待办仓库、具有 Contents 读写权限的细粒度令牌。</p>
     <div class="actions">
       <button type="submit" class="primary">验证并进入</button>
+      <button type="button" id="public-ranking">查看排行榜</button>
       <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建 GitHub 令牌</a>
     </div>
     <p id="login-status" class="status" role="status"></p>
@@ -39,6 +40,7 @@
   </section>
   <div class="actions" id="admin-nav" hidden>
     <button type="button" id="nav-task">发布待办</button>
+    <button type="button" id="nav-history">任务历史</button>
     <button type="button" id="nav-ota">版本更新公告</button>
     <button type="button" id="nav-ranking">排行榜</button>
   </div>
@@ -52,9 +54,23 @@
   </section>
   <section class="card stack" id="ranking" hidden aria-labelledby="ranking-heading">
     <h2 id="ranking-heading">跨设备排行榜</h2>
-    <form id="ranking-access" class="stack">
-      <label>排行榜仓库令牌<input name="credential" type="password" autocomplete="off" placeholder="发布令牌含排行榜权限时可留空"></label>
-      <div class="actions"><button class="primary" type="submit">刷新排行榜</button><span id="ranking-status" role="status"></span></div>
+    <div class="actions"><button type="button" id="ranking-return">返回发布待办</button></div>
+    <p class="muted">排行榜公开只读。管理员登录后可为参与设备生成邀请码。</p>
+    <div class="actions"><button type="button" id="ranking-refresh-public">刷新排行榜</button></div>
+    <form id="ranking-login" class="stack">
+      <p class="muted">管理员账号仅用于生成参与设备的邀请码。</p>
+      <label>管理员账号<input name="username" autocomplete="username" required></label>
+      <label>管理员密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <div class="actions"><button class="primary" type="submit">登录排行榜</button></div>
+    </form>
+    <form id="ranking-access" class="stack" hidden>
+      <div class="actions"><button class="primary" type="submit">刷新排行榜</button><button id="ranking-logout" type="button">退出排行榜</button></div>
+    </form>
+    <p id="ranking-status" class="status" role="status"></p>
+    <form id="ranking-invite" class="stack" hidden>
+      <label>参与设备编号<input name="device" maxlength="36" required autocomplete="off" placeholder="粘贴 App 显示的设备编号"></label>
+      <div class="actions"><button type="submit">生成设备邀请码</button></div>
+      <label id="ranking-invite-result" hidden>邀请码（24 小时有效）<input name="invite" readonly></label>
     </form>
     <div class="ranking-table-wrap" id="ranking-table" hidden>
       <table class="ranking-table">
@@ -63,13 +79,26 @@
       </table>
     </div>
   </section>
+  <section class="card stack" id="history" hidden aria-labelledby="history-heading">
+    <div class="actions">
+      <h2 id="history-heading">任务历史</h2>
+      <button id="refresh-history" type="button">刷新</button>
+    </div>
+    <p class="status" id="history-status" role="status"></p>
+    <div class="stack" id="history-items"></div>
+    <div class="actions"><button id="more-history" type="button" hidden>加载更早的任务</button></div>
+  </section>
   <form id="editor" class="stack" hidden>
     <section class="card stack" aria-labelledby="task-heading">
       <h2 id="task-heading">任务设置</h2>
       <label>任务名称<input name="name" maxlength="100" placeholder="默认使用创建时间"></label>
       <label class="toggle"><input name="requiresKey" type="checkbox"> 查看链接需要密钥</label>
       <p class="muted">未启用密钥时，发布的链接可公开读取。</p>
-      <fieldset id="task-marks"></fieldset>
+      <fieldset id="task-marks">
+        <legend>任务编号与投诉类型</legend>
+        <div class="marks" id="task-choices"></div>
+      </fieldset>
+      <label id="reason-field" hidden>具体原因<select name="reason"></select></label>
     </section>
     <section class="card stack" aria-labelledby="links-heading">
       <h2 id="links-heading">链接与二维码</h2>

@@ -1,9 +1,13 @@
+import { complaintCatalog } from './complaint-catalog.js';
+
 export const owner = 'ywrnpwvp89-dev';
 export const repository = 'chaohua-cloud-todo';
 const api = 'https://api.github.com';
 const repoPath = '/repos/' + owner + '/' + repository;
 const contentsPath = repoPath + '/contents/';
 const filePath = contentsPath + 'latest.json';
+const retainedCount = 5;
+const historyPageSize = 10;
 const textEncoder = new TextEncoder();
 const decoder = new TextDecoder();
 const dateFormat = new Intl.DateTimeFormat('sv-SE', {
@@ -18,11 +22,11 @@ function base64(bytes) {
   return btoa(binary);
 }
 
-async function request(path, token, method = 'GET', body) {
+async function request(path, token, method = 'GET', body, accept = 'application/vnd.github+json') {
   const response = await fetch(api + path, {
     method, cache: 'no-store', redirect: 'error',
     headers: {
-      'Accept': 'application/vnd.github+json',
+      'Accept': accept,
       'Authorization': 'Bearer ' + token,
       'X-GitHub-Api-Version': '2022-11-28',
       ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -49,12 +53,18 @@ export async function verifyPublisher(token) {
 }
 
 export async function makeFeed(payload, now = new Date()) {
+  const choice = complaintCatalog.find(({ number }) => number === payload.number);
+  const selectedReason = payload.reason || undefined;
+  if (!choice || (selectedReason && !choice.reasons?.includes(selectedReason))) {
+    throw new Error('请选择有效的投诉类型和原因。');
+  }
   const id = crypto.randomUUID();
   const links = payload.links.map((link) => ({ ...link, id: crypto.randomUUID() }));
   const task = {
     id, name: payload.name.trim() || dateFormat.format(now),
     createdAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    marks: payload.marks, linkCount: links.length,
+    number: choice.number, category: choice.category, reason: choice.reason || selectedReason,
+    marks: [choice.number], linkCount: links.length,
     requiresKey: payload.requiresKey,
   };
   const feed = { schema: 1, task };
@@ -76,40 +86,94 @@ export async function makeFeed(payload, now = new Date()) {
   return { feed: { ...feed, sealedLinks: base64(sealed) }, key };
 }
 
-export async function publishFeed(token, feed) {
-  const current = await request(filePath + '?ref=main', token);
-  // A retry after a lost response must keep the original key and task ID.
-  if (current.encoding === 'base64' && current.content) {
-    const bytes = Uint8Array.from(atob(current.content.replace(/\s/g, '')), (char) => char.charCodeAt(0));
-    if (JSON.parse(decoder.decode(bytes)).task?.id === feed.task.id) return;
+function batches(feed) {
+  if (feed?.schema !== 1 || (feed.task !== null && typeof feed.task?.id !== 'string')) {
+    throw new Error('任务文件格式无效。');
   }
+  const records = feed.tasks ?? (feed.task ? [feed] : []);
+  if (!Array.isArray(records) || records.length > retainedCount || (records[0]?.task?.id ?? null) !== (feed.task?.id ?? null) ||
+      records.some((record) => record?.schema !== 1 || typeof record.task?.id !== 'string')) {
+    throw new Error('任务列表格式无效。');
+  }
+  return records;
+}
+
+async function readFeed(token, ref) {
+  const file = await request(filePath + '?ref=' + encodeURIComponent(ref), token, 'GET', undefined, 'application/vnd.github.object+json');
+  // The Contents API omits the encoded body for files larger than 1 MB.
+  const body = file.encoding === 'base64' && file.content
+    ? file
+    : await request(repoPath + '/git/blobs/' + file.sha, token);
+  const bytes = Uint8Array.from(atob(body.content.replace(/\s/g, '')), (char) => char.charCodeAt(0));
+  return { sha: file.sha, records: batches(JSON.parse(decoder.decode(bytes))) };
+}
+
+export async function loadTaskHistory(token, { ref = 'main', page = 1 } = {}) {
+  const query = new URLSearchParams({ path: 'latest.json', sha: ref, per_page: historyPageSize, page });
+  const commits = await request(repoPath + '/commits?' + query, token);
+  const snapshots = await Promise.all(commits.map(({ sha }) => readFeed(token, sha)));
+  return {
+    records: snapshots.flatMap(({ records }) => records),
+    next: commits.length === historyPageSize ? { ref: ref === 'main' ? commits[0].sha : ref, page: page + 1 } : null,
+  };
+}
+
+export async function publishFeed(token, feed, retry = false) {
+  const current = await readFeed(token, 'main');
+  // Keep the original ID and key if GitHub committed an earlier attempt.
+  const id = feed.task.id;
+  if (current.records.some(({ task }) => task.id === id)) return;
+  if (retry) {
+    let next;
+    do {
+      const history = await loadTaskHistory(token, next);
+      if (history.records.some(({ task }) => task.id === id)) return;
+      next = history.next;
+    } while (next);
+  }
+  const tasks = [feed, ...current.records].slice(0, retainedCount);
+  const updated = { ...feed, tasks };
   await request(filePath, token, 'PUT', {
     message: '发布云端待办',
-    content: base64(textEncoder.encode(JSON.stringify(feed) + '\n')),
+    content: base64(textEncoder.encode(JSON.stringify(updated) + '\n')),
     sha: current.sha,
     branch: 'main',
   });
 }
 
-export async function loadRanking(token) {
-  const root = '/repos/' + owner + '/chaohua-ranking-sync/contents';
-  const pattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/i;
-  const metrics = ['checkIns', 'comments', 'reposts', 'posts'];
-  const list = await request(root, token);
-  const devices = list.filter((file) => file.type === 'file' && pattern.test(file.name));
-  const entries = await Promise.all(devices.map(async ({ name }) => {
-    const file = await request(root + '/' + name, token);
-    const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, '')), (char) => char.charCodeAt(0));
-    const snapshot = JSON.parse(decoder.decode(bytes));
-    if (snapshot.schema !== 1 || snapshot.device?.toLowerCase() !== name.slice(0, -5).toLowerCase() ||
-        !Array.isArray(snapshot.rows) || snapshot.rows.length > 500) throw new Error('某台设备的排行榜数据格式无效。');
-    return snapshot.rows.map((row) => {
-      if (typeof row.nickname !== 'string' || !row.nickname ||
-          metrics.some((key) => !Number.isInteger(row[key]) || row[key] < 0 || row[key] > 10000000)) {
-        throw new Error('某台设备的排行榜数据格式无效。');
-      }
-      return { ...row, total: metrics.reduce((total, key) => total + row[key], 0) };
-    });
-  }));
-  return entries.flat().sort((a, b) => b.total - a.total || a.nickname.localeCompare(b.nickname, 'zh-CN'));
+const rankingBase = 'https://chaohua-ranking-api.pages.dev/api/ranking';
+
+async function rankingRequest(path, session, payload) {
+  const response = await fetch(rankingBase + path, {
+    cache: 'no-store', redirect: 'error',
+    method: payload ? 'POST' : 'GET',
+    headers: {
+      ...(session ? { Authorization: 'Bearer ' + session } : {}),
+      ...(payload ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: payload ? JSON.stringify(payload) : undefined,
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    const error = new Error(result.error || '无法读取排行榜。');
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+export async function loadRanking(session) {
+  const result = await rankingRequest('', session);
+  if (!Array.isArray(result.rows)) throw new Error('排行榜数据格式无效。');
+  return result.rows;
+}
+
+export async function signInRanking(username, password) {
+  const { session } = await rankingRequest('/admin/login', null, { username, password });
+  return session;
+}
+
+export async function createRankingInvite(session, device) {
+  const { invite } = await rankingRequest('/admin/invite', session, { device });
+  return invite;
 }

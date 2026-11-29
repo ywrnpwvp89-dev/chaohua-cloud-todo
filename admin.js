@@ -1,4 +1,5 @@
-import { loadRanking, makeFeed, publishFeed, verifyPublisher } from './feed.js';
+import { createRankingInvite, signInRanking, loadRanking, loadTaskHistory, makeFeed, publishFeed, verifyPublisher } from './feed.js';
+import { complaintCatalog } from './complaint-catalog.js';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -42,26 +43,26 @@ function make(tag, properties = {}) {
   return Object.assign(document.createElement(tag), properties);
 }
 
-function marks(field, caption) {
-  const controls = make('div', { className: 'actions' });
-  const choices = make('div', { className: 'marks' });
-  const boxes = Array.from({ length: 18 }, (_, i) => {
-    const label = make('label', { className: 'mark' });
-    const box = make('input', { type: 'checkbox', value: String(i + 1) });
-    label.append(box, make('span', { textContent: String(i + 1) + '号' }));
-    choices.append(label);
-    return box;
-  });
-  for (const [label, checked] of [['全选 1–18 号', true], ['清空', false]]) {
-    const button = make('button', { type: 'button', textContent: label });
-    button.onclick = () => { for (const box of boxes) box.checked = checked; };
-    controls.append(button);
-  }
-  field.append(make('legend', { textContent: caption }), controls, choices);
-  return () => boxes.filter((box) => box.checked).map((box) => Number(box.value));
+const choices = $('#task-choices');
+const reasonField = $('#reason-field');
+const reasonInput = editor.elements.reason;
+for (const { number, category, reason } of complaintCatalog) {
+  const label = make('label', { className: 'mark' });
+  const radio = make('input', { type: 'radio', name: 'number', value: String(number), required: true });
+  const caption = make('span');
+  caption.append(make('strong', { textContent: number + ' 号' }), document.createTextNode(reason || category));
+  label.append(radio, caption);
+  choices.append(label);
 }
 
-const taskMarks = marks($('#task-marks'), '任务编号');
+function updateReason() {
+  const number = Number(editor.elements.number.value);
+  const { reasons = [] } = complaintCatalog.find((choice) => choice.number === number) || {};
+  reasonInput.replaceChildren(make('option', { value: '', textContent: '查看任务时选择' }));
+  for (const reason of reasons) reasonInput.append(make('option', { value: reason, textContent: reason }));
+  reasonField.hidden = !reasons.length;
+}
+choices.addEventListener('change', updateReason);
 
 function addURL(value) {
   if (!/^https?:\/\//i.test(value) || value.length > 2048 || /\s|[\u0000-\u001f\u007f]/u.test(value)) {
@@ -77,10 +78,8 @@ function addURL(value) {
   remove.setAttribute('aria-label', '移除链接 ' + url.href);
   remove.onclick = () => { links.delete(url.href); item.remove(); };
   heading.append(make('span', { className: 'link-url', textContent: url.href }), remove);
-  const field = make('fieldset');
-  const selected = marks(field, '链接编号');
-  item.append(heading, field);
-  links.set(url.href, selected);
+  item.append(heading);
+  links.set(url.href, item);
   list.append(item);
   return true;
 }
@@ -169,11 +168,12 @@ editor.addEventListener('submit', async (event) => {
   const payload = {
     name: editor.elements.name.value,
     requiresKey: editor.elements.requiresKey.checked,
-    marks: taskMarks(),
-    links: Array.from(links, ([url, selected]) => ({ url, marks: selected() })),
+    number: Number(editor.elements.number.value),
+    reason: reasonInput.value,
+    links: Array.from(links.keys(), (url) => ({ url, marks: [] })),
   };
   busy = true;
-  const controls = Array.from(editor.elements).filter((item) => item.matches('input, textarea, button'));
+  const controls = Array.from(editor.elements).filter((item) => item.matches('input, textarea, select, button'));
   for (const item of controls) item.disabled = true;
   $('#logout').disabled = true;
   publishStatus.textContent = '正在发布…';
@@ -181,15 +181,19 @@ editor.addEventListener('submit', async (event) => {
     const draft = JSON.stringify(payload);
     if (pending?.draft !== draft) pending = { draft, ...await makeFeed(payload) };
     const { feed, key } = pending;
-    await publishFeed(token, feed);
+    const retry = pending.attempted;
+    pending.attempted = true;
+    await publishFeed(token, feed, retry);
     const { task } = feed;
     pending = undefined;
+    historyLoaded = false;
+    const showResult = !editor.hidden;
     editor.hidden = true;
     $('#published-summary').textContent = task.name + ' · ' + task.linkCount + ' 条链接';
     $('#key').value = key || '';
     $('#key-panel').hidden = !key;
-    $('#result').hidden = false;
-    $('#next').focus();
+    $('#result').hidden = !showResult;
+    if (showResult) $('#next').focus();
   } catch (error) {
     publishStatus.textContent = error.message || '发布失败，请重试。';
   } finally {
@@ -212,6 +216,7 @@ $('#copy').onclick = async () => {
 };
 $('#next').onclick = () => {
   editor.reset();
+  updateReason();
   list.replaceChildren();
   links.clear();
   $('#result').hidden = true;
@@ -223,6 +228,85 @@ $('#next').onclick = () => {
   editor.elements.name.focus();
 };
 $('#logout').onclick = () => { token = ''; pending = undefined; location.reload(); };
+
+const history = $('#history');
+const historyItems = $('#history-items');
+const refreshHistory = $('#refresh-history');
+const moreHistory = $('#more-history');
+const historyIDs = new Set();
+let historyCursor;
+let historyLoaded = false;
+
+$('#admin-nav').addEventListener('click', ({ target }) => {
+  if (target.closest('button')?.id !== 'nav-history') history.hidden = true;
+});
+$('#nav-history').onclick = () => {
+  editor.hidden = $('#result').hidden = ota.hidden = ranking.hidden = true;
+  history.hidden = false;
+  if (!historyLoaded) showHistory(true);
+};
+refreshHistory.onclick = () => showHistory(true);
+moreHistory.onclick = () => showHistory(false);
+
+function historyEntry({ task, links }) {
+  const entry = make('details', { className: 'history-entry' });
+  const heading = make('summary');
+  heading.append(
+    make('strong', { textContent: task.name }),
+    make('span', { className: 'muted', textContent: task.linkCount + ' 条链接' + (task.requiresKey ? ' · 需密钥' : '') }),
+  );
+  const body = make('div', { className: 'history-body stack' });
+  const date = new Date(task.createdAt);
+  const time = Number.isNaN(date.getTime()) ? '时间未记录' : date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+  const category = task.category
+    ? [task.number + ' 号', task.category, task.reason].filter(Boolean).join(' · ')
+    : task.marks?.length ? '任务编号 ' + task.marks.map((number) => number + ' 号').join('、') : '';
+  body.append(make('p', { className: 'muted', textContent: [time, category].filter(Boolean).join(' · ') }));
+  if (task.requiresKey) {
+    body.append(make('p', { className: 'muted', textContent: '链接已加密。' }));
+  } else {
+    const urls = make('ul', { className: 'history-links' });
+    for (const { url } of links || []) {
+      const item = make('li');
+      if (/^https?:\/\//i.test(url)) {
+        item.append(make('a', { href: url, textContent: url, target: '_blank', rel: 'noopener noreferrer' }));
+      } else {
+        item.textContent = url;
+      }
+      urls.append(item);
+    }
+    body.append(urls);
+  }
+  entry.append(heading, body);
+  return entry;
+}
+
+async function showHistory(refresh) {
+  if (refreshHistory.disabled || (!refresh && !historyCursor)) return;
+  refreshHistory.disabled = moreHistory.disabled = true;
+  const status = $('#history-status');
+  status.textContent = '正在读取发布历史…';
+  try {
+    const { records, next } = await loadTaskHistory(token, refresh ? undefined : historyCursor);
+    if (refresh) {
+      historyItems.replaceChildren();
+      historyIDs.clear();
+    }
+    for (const record of records) {
+      if (historyIDs.has(record.task.id)) continue;
+      historyIDs.add(record.task.id);
+      historyItems.append(historyEntry(record));
+    }
+    historyLoaded = true;
+    historyCursor = next;
+    moreHistory.hidden = !next;
+    status.textContent = historyIDs.size ? '' : '暂无发布记录。';
+  } catch (error) {
+    status.textContent = error.message || '无法读取任务历史。';
+  } finally {
+    refreshHistory.disabled = moreHistory.disabled = false;
+  }
+}
 
 const ota = $('#ota');
 const updateChannels = [
@@ -284,27 +368,107 @@ async function refreshUpdates() {
 }
 
 const ranking = $('#ranking');
+const rankingLogin = $('#ranking-login');
+const rankingInvite = $('#ranking-invite');
+let rankingSession = '';
 const rankingAccess = $('#ranking-access');
 const rankingStatus = $('#ranking-status');
 const table = $('#ranking-table');
-let rankingCredential = '';
-$('#nav-ranking').onclick = () => {
-  editor.hidden = $('#result').hidden = ota.hidden = true;
+function showRanking() {
+  for (const panel of [login, editor, $('#result'), ota, history]) {
+    if (panel) panel.hidden = true;
+  }
+  $('#ranking-return').hidden = Boolean(token);
   ranking.hidden = false;
+  if (location.hash !== '#ranking') window.history.replaceState(null, '', '#ranking');
+  refreshRanking();
+}
+
+function clearRankingLink() {
+  if (location.hash === '#ranking') window.history.replaceState(null, '', location.pathname + location.search);
+}
+
+$('#nav-ranking').onclick = showRanking;
+$('#public-ranking').onclick = showRanking;
+$('#ranking-return').onclick = () => {
+  clearRankingLink();
+  ranking.hidden = true;
+  login.hidden = false;
+};
+for (const id of ['#nav-task', '#nav-ota', '#nav-history']) $(id)?.addEventListener('click', clearRankingLink);
+
+function setRankingSession(session) {
+  rankingSession = session;
+  rankingLogin.hidden = Boolean(session);
+  rankingAccess.hidden = rankingInvite.hidden = !session;
+  $('#ranking-invite-result').hidden = true;
+  rankingInvite.reset();
+  if (!session) {
+    table.hidden = true;
+    table.querySelector('tbody').replaceChildren();
+  }
+}
+
+$('#ranking-logout').onclick = () => {
+  setRankingSession('');
+  rankingStatus.textContent = '';
 };
 
-rankingAccess.addEventListener('submit', async (event) => {
+$('#ranking-refresh-public').onclick = refreshRanking;
+
+rankingLogin.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!token) return;
-  const submitted = rankingAccess.elements.credential.value.trim();
-  rankingAccess.elements.credential.value = '';
-  const button = rankingAccess.querySelector('button');
+  const button = rankingLogin.querySelector('button');
   button.disabled = true;
-  rankingStatus.textContent = '正在读取私有排行榜…';
-  table.hidden = true;
+  rankingStatus.textContent = '正在验证管理员账号…';
+  const { username, password } = rankingLogin.elements;
+  const submitted = password.value;
+  password.value = '';
   try {
-    const rows = await loadRanking(submitted || rankingCredential || token);
-    if (submitted) rankingCredential = submitted;
+    setRankingSession(await signInRanking(username.value.trim(), submitted));
+    await refreshRanking();
+  } catch (error) {
+    rankingStatus.textContent = error.message || '管理员登录失败。';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+rankingInvite.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = rankingInvite.querySelector('button');
+  button.disabled = true;
+  $('#ranking-invite-result').hidden = true;
+  const session = rankingSession;
+  try {
+    const invite = await createRankingInvite(session, rankingInvite.elements.device.value.trim());
+    if (session !== rankingSession) return;
+    rankingInvite.elements.invite.value = invite;
+    $('#ranking-invite-result').hidden = false;
+    rankingInvite.elements.invite.select();
+  } catch (error) {
+    if (session !== rankingSession) return;
+    if (error.status === 401) setRankingSession('');
+    rankingStatus.textContent = error.message || '无法生成设备邀请码。';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+rankingAccess.addEventListener('submit', (event) => {
+  event.preventDefault();
+  refreshRanking();
+});
+
+async function refreshRanking() {
+  const button = $('#ranking-refresh-public');
+  const session = rankingSession;
+  if (button.disabled) return;
+  button.disabled = true;
+  rankingStatus.textContent = '正在读取排行榜…';
+  try {
+    const rows = await loadRanking();
+    if (session !== rankingSession) return;
     const body = table.querySelector('tbody');
     body.replaceChildren();
     for (const [index, row] of rows.entries()) {
@@ -317,9 +481,11 @@ rankingAccess.addEventListener('submit', async (event) => {
     table.hidden = !rows.length;
     rankingStatus.textContent = rows.length ? '已刷新 · ' + rows.length + ' 个 App 账号' : '还没有设备上传排行榜。';
   } catch (error) {
+    if (session !== rankingSession) return;
+    if (error.status === 401) setRankingSession('');
     rankingStatus.textContent = error.message || '无法读取排行榜。';
-    rankingCredential = '';
   } finally {
     button.disabled = false;
   }
-});
+}
+if (location.hash === '#ranking') showRanking();

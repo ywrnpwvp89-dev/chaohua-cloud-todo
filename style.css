@@ -42,13 +42,14 @@ button:disabled, .file-label:has(:disabled) { opacity: .55; cursor: default; }
 .file-label:focus-within, :focus-visible { outline: 3px solid #2765ce; outline-offset: 3px; }
 fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
 legend { padding: 0 0 6px; font-weight: 650; }
-.marks { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.marks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(133px, 100%), 1fr)); gap: 8px; margin-top: 5px; }
 .mark { display: block; position: relative; }
-.mark input { position: absolute; opacity: 0; }
+.mark input { position: absolute; inset: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .mark span {
-  display: grid; place-items: center; min-width: 34px; min-height: 34px; border: 1px solid var(--line);
-  border-radius: 7px; cursor: pointer; font-size: .875rem;
+  display: grid; align-content: center; gap: 2px; min-height: 58px; height: 100%; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 7px; cursor: pointer; font-size: .875rem;
 }
+.mark span strong { font-size: .75rem; opacity: .8; }
 .mark input:checked + span { background: var(--primary); color: #fff; border-color: var(--primary); }
 .mark input:focus-visible + span { outline: 3px solid #2765ce; outline-offset: 2px; }
 .mark input:disabled + span { cursor: default; opacity: .55; }
@@ -61,6 +62,12 @@ legend { padding: 0 0 6px; font-weight: 650; }
 #key { font-family: ui-monospace, monospace; }
 
 #admin-nav { margin-bottom: 16px; }
+
+.history-entry { min-width: 0; border: 1px solid var(--line); border-radius: 9px; }
+.history-entry summary { padding: 10px 14px; cursor: pointer; overflow-wrap: anywhere; }
+.history-entry summary span { margin-left: .7em; }
+.history-body { padding: 0 14px 14px; }
+.history-links { margin: 0; padding-inline-start: 22px; overflow-wrap: anywhere; }
 
 .ranking-table-wrap { overflow-x: auto; }
 .ranking-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
