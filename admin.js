@@ -389,7 +389,6 @@ function clearRankingLink() {
 }
 
 $('#nav-ranking').onclick = showRanking;
-$('#public-ranking').onclick = showRanking;
 $('#ranking-return').onclick = () => {
   clearRankingLink();
   ranking.hidden = true;
@@ -414,7 +413,6 @@ $('#ranking-logout').onclick = () => {
   rankingStatus.textContent = '';
 };
 
-$('#ranking-refresh-public').onclick = refreshRanking;
 
 rankingLogin.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -461,13 +459,13 @@ rankingAccess.addEventListener('submit', (event) => {
 });
 
 async function refreshRanking() {
-  const button = $('#ranking-refresh-public');
+  const button = $('#ranking-refresh');
   const session = rankingSession;
   if (button.disabled) return;
   button.disabled = true;
   rankingStatus.textContent = '正在读取排行榜…';
   try {
-    const rows = await loadRanking();
+    const rows = await loadRanking(session);
     if (session !== rankingSession) return;
     const body = table.querySelector('tbody');
     body.replaceChildren();

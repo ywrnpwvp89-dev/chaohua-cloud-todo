@@ -1,10 +1,10 @@
 {
   "bundleIdentifier": "com.felixhe.chaohuadesk.port",
-  "version": "1.2.1.5",
+  "version": "1.2.1.6",
   "platform": "macOS",
   "architecture": "arm64",
   "minimumSystemVersion": "14.0",
-  "downloadURL": "https://chaohua-ranking-api.pages.dev/downloads/v1.2.1.5/Chaohua-v1.2.1.5-macOS-arm64.pkg",
-  "notes": "云端待办保留最近五批任务及完整管理员历史。微博任务在 App 主界面按账号核对投诉类型与具体原因，审核确认后排队执行；明确失败最多重试一次，最终发送需在微博表单确认。排行榜数据保存在私有 GitHub 仓库，总榜免登录匿名只读；设备同步与管理员操作仍验证身份。注册 App 账号可选择承接或清零活动数据。包含启动更新提示与版本更新说明。",
-  "publishedAt": "2026-11-29T16:34:37Z"
+  "downloadURL": "https://chaohua-ranking-api.pages.dev/downloads/v1.2.1.6/Chaohua-v1.2.1.6-macOS-arm64.pkg",
+  "notes": "跨设备排行榜恢复为私有 GitHub 仓库同步。App 可将仓库密钥保存在 macOS 钥匙串，并在打开排行榜时自动同步；网页管理员登录后查看总榜。云端待办保留最近五批任务及完整管理员历史；微博任务在 App 主界面按账号核对投诉类型和具体原因，审核确认后排队执行。注册 App 账号可选择承接或清零活动数据。",
+  "publishedAt": "2026-11-29T17:36:44Z"
 }
