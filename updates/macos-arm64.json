@@ -1,10 +1,1 @@
-{
-  "bundleIdentifier": "com.felixhe.chaohuadesk.port",
-  "version": "1.2.1.6",
-  "platform": "macOS",
-  "architecture": "arm64",
-  "minimumSystemVersion": "14.0",
-  "downloadURL": "https://chaohua-ranking-api.pages.dev/downloads/v1.2.1.6/Chaohua-v1.2.1.6-macOS-arm64.pkg",
-  "notes": "跨设备排行榜恢复为私有 GitHub 仓库同步。App 可将仓库密钥保存在 macOS 钥匙串，并在打开排行榜时自动同步；网页管理员登录后查看总榜。云端待办保留最近五批任务及完整管理员历史；微博任务在 App 主界面按账号核对投诉类型和具体原因，审核确认后排队执行。注册 App 账号可选择承接或清零活动数据。",
-  "publishedAt": "2026-11-29T17:47:51Z"
-}
+{"architecture":"arm64","bundleIdentifier":"com.felixhe.chaohuadesk.port","downloadURL":"https://ug.link/4800-zouhefei/filemgr/share-download/?id=43cbae2859e743d5b085edfd9ea378f6","minimumSystemVersion":"14.0","notes":"举报原因配置和 App 同步改动：网页可为每个链接单独设原因，未单独设置时继承发布任务的默认原因；App 也可逐链接调整","platform":"macOS","publishedAt":"2026-11-29T18:31:36Z","version":"1.2.1.7"}
