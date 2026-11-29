@@ -1,4 +1,4 @@
-import { makeFeed, publishFeed, verifyPublisher } from './feed.js';
+import { makeFeed, publishFeed, publishUpdate, verifyPublisher } from './feed.js';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -27,6 +27,7 @@ login.addEventListener('submit', async (event) => {
     token = value;
     login.hidden = true;
     editor.hidden = false;
+    $('#admin-nav').hidden = false;
     $('#logout').hidden = false;
     editor.elements.name.focus();
   } catch (error) {
@@ -214,6 +215,7 @@ $('#next').onclick = () => {
   list.replaceChildren();
   links.clear();
   $('#result').hidden = true;
+  $('#published-summary').textContent = '';
   $('#key').value = '';
   $('#copy-status').textContent = '';
   importStatus.textContent = publishStatus.textContent = '';
@@ -221,3 +223,36 @@ $('#next').onclick = () => {
   editor.elements.name.focus();
 };
 $('#logout').onclick = () => { token = ''; pending = undefined; location.reload(); };
+
+const ota = $('#ota');
+const channel = ota.elements.channel;
+const minimum = ota.elements.minimumSystemVersion;
+const floors = { 'windows-x64': '10.0.17763', 'android-universal': '10.0', 'macos-arm64': '14.0', 'macos-x86_64': '12.0' };
+minimum.value = floors[channel.value];
+channel.onchange = () => { minimum.value = floors[channel.value]; };
+$('#nav-task').onclick = () => {
+  ota.hidden = true;
+  if ($('#published-summary').textContent) $('#result').hidden = false;
+  else editor.hidden = false;
+};
+$('#nav-ota').onclick = () => {
+  editor.hidden = $('#result').hidden = true;
+  ota.hidden = false;
+};
+ota.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!token || busy) return;
+  const fields = Object.fromEntries(new FormData(ota));
+  const submit = ota.querySelector('button');
+  const status = $('#ota-status');
+  busy = submit.disabled = $('#logout').disabled = true;
+  status.textContent = '正在发布更新…';
+  try {
+    await publishUpdate(token, fields.channel, fields);
+    status.textContent = '已提交，GitHub Pages 更新后各设备即可检查。';
+  } catch (error) {
+    status.textContent = error.message || '发布失败，请重试。';
+  } finally {
+    busy = submit.disabled = $('#logout').disabled = false;
+  }
+});

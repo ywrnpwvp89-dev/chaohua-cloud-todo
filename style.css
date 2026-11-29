@@ -22,7 +22,7 @@ h2 { font-size: 1.15rem; }
 .card { background: white; border: 1px solid var(--line); border-radius: 16px; padding: clamp(18px, 4vw, 28px); }
 .stack { display: grid; gap: 16px; }
 label { display: grid; gap: 5px; font-weight: 600; }
-input:not([type=checkbox]), textarea {
+input:not([type=checkbox]), textarea, select {
   width: 100%; padding: 9px 11px; border: 1px solid #8fa2bb; border-radius: 8px; background: #fff;
   color: inherit; font: inherit;
 }
@@ -59,3 +59,5 @@ legend { padding: 0 0 6px; font-weight: 650; }
 .status:empty { display: none; }
 .result { border-color: #6c97dd; }
 #key { font-family: ui-monospace, monospace; }
+
+#admin-nav { margin-bottom: 16px; }

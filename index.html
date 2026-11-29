@@ -37,6 +37,25 @@
     </div>
     <div class="actions"><button type="button" id="next">新建任务</button></div>
   </section>
+  <div class="actions" id="admin-nav" hidden>
+    <button type="button" id="nav-task">发布待办</button>
+    <button type="button" id="nav-ota">发布软件更新</button>
+  </div>
+  <form class="card stack" id="ota" hidden>
+    <h2>发布软件更新</h2>
+    <label>更新平台<select name="channel">
+      <option value="windows-x64">Windows x64</option>
+      <option value="android-universal">Android 通用 APK</option>
+      <option value="macos-arm64">macOS Apple 芯片</option>
+      <option value="macos-x86_64">macOS Intel</option>
+    </select></label>
+    <label>版本号<input name="version" maxlength="35" placeholder="例如 1.2.1.2" required></label>
+    <label>最低系统版本<input name="minimumSystemVersion" maxlength="35" required></label>
+    <label>HTTPS 下载链接<input name="downloadURL" type="url" maxlength="4096" required></label>
+    <p class="muted">更新链接会写入公开的更新清单。局域网地址只能由能访问该服务器的设备下载，HTTPS 证书须受设备信任。</p>
+    <label>兼容性和安装说明<textarea name="notes" maxlength="2500" rows="3"></textarea></label>
+    <div class="actions"><button class="primary" type="submit">发布更新</button><p id="ota-status" role="status"></p></div>
+  </form>
   <form id="editor" class="stack" hidden>
     <section class="card stack" aria-labelledby="task-heading">
       <h2 id="task-heading">任务设置</h2>
