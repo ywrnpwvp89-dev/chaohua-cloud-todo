@@ -66,3 +66,6 @@ legend { padding: 0 0 6px; font-weight: 650; }
 .ranking-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .ranking-table th, .ranking-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; }
 .ranking-table td { font-variant-numeric: tabular-nums; }
+
+#ota h3 { margin: 0; }
+.release-notes { white-space: pre-wrap; overflow-wrap: anywhere; }

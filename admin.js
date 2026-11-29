@@ -1,4 +1,4 @@
-import { loadRanking, makeFeed, publishFeed, publishUpdate, verifyPublisher } from './feed.js';
+import { loadRanking, makeFeed, publishFeed, verifyPublisher } from './feed.js';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -225,11 +225,12 @@ $('#next').onclick = () => {
 $('#logout').onclick = () => { token = ''; pending = undefined; location.reload(); };
 
 const ota = $('#ota');
-const channel = ota.elements.channel;
-const minimum = ota.elements.minimumSystemVersion;
-const floors = { 'windows-x64': '10.0.17763', 'android-universal': '10.0', 'macos-arm64': '14.0', 'macos-x86_64': '12.0' };
-minimum.value = floors[channel.value];
-channel.onchange = () => { minimum.value = floors[channel.value]; };
+const updateChannels = [
+  ['macos-arm64', 'macOS · Apple 芯片'],
+  ['macos-x86_64', 'macOS · Intel'],
+  ['windows-x64', 'Windows x64'],
+  ['android-universal', 'Android 通用 APK'],
+];
 $('#nav-task').onclick = () => {
   ota.hidden = ranking.hidden = true;
   if ($('#published-summary').textContent) $('#result').hidden = false;
@@ -238,24 +239,49 @@ $('#nav-task').onclick = () => {
 $('#nav-ota').onclick = () => {
   editor.hidden = $('#result').hidden = ranking.hidden = true;
   ota.hidden = false;
+  refreshUpdates();
 };
-ota.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (!token || busy) return;
-  const fields = Object.fromEntries(new FormData(ota));
-  const submit = ota.querySelector('button');
+$('#refresh-updates').onclick = refreshUpdates;
+
+async function refreshUpdates() {
+  const button = $('#refresh-updates');
+  if (button.disabled) return;
+  button.disabled = true;
   const status = $('#ota-status');
-  busy = submit.disabled = $('#logout').disabled = true;
-  status.textContent = '正在发布更新…';
+  const container = $('#ota-announcements');
+  status.textContent = '正在读取公告…';
   try {
-    await publishUpdate(token, fields.channel, fields);
-    status.textContent = '已提交，GitHub Pages 更新后各设备即可检查。';
-  } catch (error) {
-    status.textContent = error.message || '发布失败，请重试。';
+    const results = await Promise.allSettled(updateChannels.map(async ([id]) => {
+      const response = await fetch('./updates/' + id + '.json?check=' + Date.now(), { cache: 'no-store' });
+      if (!response.ok) throw new Error('公告读取失败');
+      return response.json();
+    }));
+    container.replaceChildren();
+    for (const [index, result] of results.entries()) {
+      const entry = make('article', { className: 'card stack' });
+      entry.append(make('h3', { textContent: updateChannels[index][1] }));
+      if (result.status === 'rejected') {
+        entry.append(make('p', { textContent: '暂时无法读取此渠道。' }));
+      } else if (result.value === null) {
+        entry.append(make('p', { textContent: '该渠道暂未发布更新。' }));
+      } else {
+        const item = result.value;
+        const time = new Date(item.publishedAt);
+        entry.append(
+          make('p', { textContent: '发布版本 ' + item.version + ' · 最低系统 ' + item.minimumSystemVersion }),
+          make('p', { className: 'muted', textContent: '发布时间 ' +
+            (Number.isNaN(time.valueOf()) ? '未记录' : time.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })) }),
+          make('strong', { textContent: '更新说明' }),
+          make('p', { className: 'release-notes', textContent: item.notes?.trim() || '该版本暂无更新说明。' }),
+        );
+      }
+      container.append(entry);
+    }
+    status.textContent = '可提醒用户到 App 的「设置 → 软件更新」检查对应渠道。';
   } finally {
-    busy = submit.disabled = $('#logout').disabled = false;
+    button.disabled = false;
   }
-});
+}
 
 const ranking = $('#ranking');
 const rankingAccess = $('#ranking-access');
