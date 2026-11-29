@@ -57,12 +57,36 @@ for (const { number, category, reason } of complaintCatalog) {
 
 function updateReason() {
   const number = Number(editor.elements.number.value);
-  const { reasons = [] } = complaintCatalog.find((choice) => choice.number === number) || {};
-  reasonInput.replaceChildren(make('option', { value: '', textContent: '查看任务时选择' }));
+  const choice = complaintCatalog.find((item) => item.number === number);
+  const reasons = choice?.reasons || [];
+  reasonInput.replaceChildren(make('option', {
+    value: '', textContent: reasons.length ? '请选择任务默认原因' : '不设置具体原因',
+  }));
   for (const reason of reasons) reasonInput.append(make('option', { value: reason, textContent: reason }));
   reasonField.hidden = !reasons.length;
+  reasonInput.required = reasons.length > 0;
+  reasonInput.value = choice?.reason || '';
+  refreshLinkReasons();
 }
 choices.addEventListener('change', updateReason);
+
+function refreshLinkReasons() {
+  const number = Number(editor.elements.number.value);
+  const choice = complaintCatalog.find((item) => item.number === number);
+  const reasons = choice?.reasons || [];
+  for (const link of links.values()) {
+    const select = link.reasonInput;
+    const current = select.value;
+    select.replaceChildren(make('option', {
+      value: '',
+      textContent: reasonInput.value ? '沿用任务默认（' + reasonInput.value + '）' : '沿用任务默认原因',
+    }));
+    for (const reason of reasons) select.append(make('option', { value: reason, textContent: reason }));
+    select.value = reasons.includes(current) ? current : '';
+    select.closest('label').hidden = !reasons.length;
+  }
+}
+reasonInput.addEventListener('change', refreshLinkReasons);
 
 function addURL(value) {
   if (!/^https?:\/\//i.test(value) || value.length > 2048 || /\s|[\u0000-\u001f\u007f]/u.test(value)) {
@@ -75,12 +99,16 @@ function addURL(value) {
   const item = make('article', { className: 'link' });
   const heading = make('div', { className: 'link-heading' });
   const remove = make('button', { type: 'button', textContent: '移除' });
+  const reasonLabel = make('label', { textContent: '此链接的具体原因' });
+  const linkReason = make('select');
   remove.setAttribute('aria-label', '移除链接 ' + url.href);
   remove.onclick = () => { links.delete(url.href); item.remove(); };
+  reasonLabel.append(linkReason);
   heading.append(make('span', { className: 'link-url', textContent: url.href }), remove);
-  item.append(heading);
-  links.set(url.href, item);
+  item.append(heading, reasonLabel);
+  links.set(url.href, { item, reasonInput: linkReason });
   list.append(item);
+  refreshLinkReasons();
   return true;
 }
 
@@ -170,7 +198,7 @@ editor.addEventListener('submit', async (event) => {
     requiresKey: editor.elements.requiresKey.checked,
     number: Number(editor.elements.number.value),
     reason: reasonInput.value,
-    links: Array.from(links.keys(), (url) => ({ url, marks: [] })),
+    links: Array.from(links, ([url, link]) => ({ url, marks: [], reason: link.reasonInput.value })),
   };
   busy = true;
   const controls = Array.from(editor.elements).filter((item) => item.matches('input, textarea, select, button'));
@@ -412,7 +440,6 @@ $('#ranking-logout').onclick = () => {
   setRankingSession('');
   rankingStatus.textContent = '';
 };
-
 
 rankingLogin.addEventListener('submit', async (event) => {
   event.preventDefault();

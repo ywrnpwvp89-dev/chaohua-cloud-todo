@@ -55,15 +55,21 @@ export async function verifyPublisher(token) {
 export async function makeFeed(payload, now = new Date()) {
   const choice = complaintCatalog.find(({ number }) => number === payload.number);
   const selectedReason = payload.reason || undefined;
-  if (!choice || (selectedReason && !choice.reasons?.includes(selectedReason))) {
+  const defaultReason = selectedReason || choice?.reason || '';
+  if (!choice || (choice.reasons?.length && !choice.reasons.includes(defaultReason)) ||
+      (defaultReason && !choice.reasons?.includes(defaultReason)) ||
+      payload.links.some((link) => link.reason && !choice.reasons?.includes(link.reason))) {
     throw new Error('请选择有效的投诉类型和原因。');
   }
   const id = crypto.randomUUID();
-  const links = payload.links.map((link) => ({ ...link, id: crypto.randomUUID() }));
+  const links = payload.links.map((link) => ({
+    url: link.url, marks: link.marks || [], id: crypto.randomUUID(),
+    ...(link.reason ? { category: choice.category, reason: link.reason } : {}),
+  }));
   const task = {
     id, name: payload.name.trim() || dateFormat.format(now),
     createdAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    number: choice.number, category: choice.category, reason: choice.reason || selectedReason,
+    number: choice.number, category: choice.category, reason: defaultReason || undefined,
     marks: [choice.number], linkCount: links.length,
     requiresKey: payload.requiresKey,
   };

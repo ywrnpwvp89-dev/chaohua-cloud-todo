@@ -96,7 +96,7 @@
         <legend>任务编号与投诉类型</legend>
         <div class="marks" id="task-choices"></div>
       </fieldset>
-      <label id="reason-field" hidden>具体原因<select name="reason"></select></label>
+      <label id="reason-field" hidden>任务默认具体原因<select name="reason"></select></label>
     </section>
     <section class="card stack" aria-labelledby="links-heading">
       <h2 id="links-heading">链接与二维码</h2>
@@ -106,6 +106,7 @@
         <label class="file-label">选择二维码图片<input id="files" type="file" accept="image/*" multiple></label>
         <span class="muted">每次最多 9 张图片</span>
       </div>
+      <p class="muted">每条链接可单独指定具体原因；留空时沿用上方的任务默认原因。</p>
       <p class="status" id="import-status" role="status"></p>
       <div id="links" class="stack"></div>
     </section>
