@@ -121,3 +121,26 @@ export async function publishUpdate(token, channel, fields) {
     sha: current.sha, branch: 'main',
   });
 }
+
+export async function loadRanking(token) {
+  const root = '/repos/' + owner + '/chaohua-ranking-sync/contents';
+  const pattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/i;
+  const metrics = ['checkIns', 'comments', 'reposts', 'posts'];
+  const list = await request(root, token);
+  const devices = list.filter((file) => file.type === 'file' && pattern.test(file.name));
+  const entries = await Promise.all(devices.map(async ({ name }) => {
+    const file = await request(root + '/' + name, token);
+    const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, '')), (char) => char.charCodeAt(0));
+    const snapshot = JSON.parse(decoder.decode(bytes));
+    if (snapshot.schema !== 1 || snapshot.device?.toLowerCase() !== name.slice(0, -5).toLowerCase() ||
+        !Array.isArray(snapshot.rows) || snapshot.rows.length > 500) throw new Error('某台设备的排行榜数据格式无效。');
+    return snapshot.rows.map((row) => {
+      if (typeof row.nickname !== 'string' || !row.nickname ||
+          metrics.some((key) => !Number.isInteger(row[key]) || row[key] < 0 || row[key] > 10000000)) {
+        throw new Error('某台设备的排行榜数据格式无效。');
+      }
+      return { ...row, total: metrics.reduce((total, key) => total + row[key], 0) };
+    });
+  }));
+  return entries.flat().sort((a, b) => b.total - a.total || a.nickname.localeCompare(b.nickname, 'zh-CN'));
+}

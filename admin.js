@@ -1,4 +1,4 @@
-import { makeFeed, publishFeed, publishUpdate, verifyPublisher } from './feed.js';
+import { loadRanking, makeFeed, publishFeed, publishUpdate, verifyPublisher } from './feed.js';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -231,12 +231,12 @@ const floors = { 'windows-x64': '10.0.17763', 'android-universal': '10.0', 'maco
 minimum.value = floors[channel.value];
 channel.onchange = () => { minimum.value = floors[channel.value]; };
 $('#nav-task').onclick = () => {
-  ota.hidden = true;
+  ota.hidden = ranking.hidden = true;
   if ($('#published-summary').textContent) $('#result').hidden = false;
   else editor.hidden = false;
 };
 $('#nav-ota').onclick = () => {
-  editor.hidden = $('#result').hidden = true;
+  editor.hidden = $('#result').hidden = ranking.hidden = true;
   ota.hidden = false;
 };
 ota.addEventListener('submit', async (event) => {
@@ -254,5 +254,46 @@ ota.addEventListener('submit', async (event) => {
     status.textContent = error.message || '发布失败，请重试。';
   } finally {
     busy = submit.disabled = $('#logout').disabled = false;
+  }
+});
+
+const ranking = $('#ranking');
+const rankingAccess = $('#ranking-access');
+const rankingStatus = $('#ranking-status');
+const table = $('#ranking-table');
+let rankingCredential = '';
+$('#nav-ranking').onclick = () => {
+  editor.hidden = $('#result').hidden = ota.hidden = true;
+  ranking.hidden = false;
+};
+
+rankingAccess.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!token) return;
+  const submitted = rankingAccess.elements.credential.value.trim();
+  rankingAccess.elements.credential.value = '';
+  const button = rankingAccess.querySelector('button');
+  button.disabled = true;
+  rankingStatus.textContent = '正在读取私有排行榜…';
+  table.hidden = true;
+  try {
+    const rows = await loadRanking(submitted || rankingCredential || token);
+    if (submitted) rankingCredential = submitted;
+    const body = table.querySelector('tbody');
+    body.replaceChildren();
+    for (const [index, row] of rows.entries()) {
+      const line = make('tr');
+      for (const value of [index + 1, row.nickname, row.checkIns, row.comments, row.reposts, row.posts, row.total]) {
+        line.append(make('td', { textContent: String(value) }));
+      }
+      body.append(line);
+    }
+    table.hidden = !rows.length;
+    rankingStatus.textContent = rows.length ? '已刷新 · ' + rows.length + ' 个 App 账号' : '还没有设备上传排行榜。';
+  } catch (error) {
+    rankingStatus.textContent = error.message || '无法读取排行榜。';
+    rankingCredential = '';
+  } finally {
+    button.disabled = false;
   }
 });

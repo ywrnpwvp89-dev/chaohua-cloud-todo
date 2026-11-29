@@ -40,6 +40,7 @@
   <div class="actions" id="admin-nav" hidden>
     <button type="button" id="nav-task">发布待办</button>
     <button type="button" id="nav-ota">发布软件更新</button>
+    <button type="button" id="nav-ranking">排行榜</button>
   </div>
   <form class="card stack" id="ota" hidden>
     <h2>发布软件更新</h2>
@@ -56,6 +57,19 @@
     <label>兼容性和安装说明<textarea name="notes" maxlength="2500" rows="3"></textarea></label>
     <div class="actions"><button class="primary" type="submit">发布更新</button><p id="ota-status" role="status"></p></div>
   </form>
+  <section class="card stack" id="ranking" hidden aria-labelledby="ranking-heading">
+    <h2 id="ranking-heading">跨设备排行榜</h2>
+    <form id="ranking-access" class="stack">
+      <label>排行榜仓库令牌<input name="credential" type="password" autocomplete="off" placeholder="发布令牌含排行榜权限时可留空"></label>
+      <div class="actions"><button class="primary" type="submit">刷新排行榜</button><span id="ranking-status" role="status"></span></div>
+    </form>
+    <div class="ranking-table-wrap" id="ranking-table" hidden>
+      <table class="ranking-table">
+        <thead><tr><th scope="col">排名</th><th scope="col">App 昵称</th><th scope="col">签到</th><th scope="col">评论</th><th scope="col">转发</th><th scope="col">发帖</th><th scope="col">合计</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
   <form id="editor" class="stack" hidden>
     <section class="card stack" aria-labelledby="task-heading">
       <h2 id="task-heading">任务设置</h2>
