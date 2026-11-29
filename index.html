@@ -93,8 +93,9 @@
       <label class="toggle"><input name="requiresKey" type="checkbox"> 查看链接需要密钥</label>
       <p class="muted">未启用密钥时，发布的链接可公开读取。</p>
       <fieldset id="task-marks">
-        <legend>任务编号与投诉类型</legend>
+        <legend>投诉类型</legend>
         <div class="marks" id="task-choices"></div>
+        <p class="muted">此处作为新链接的默认类型；每条链接都可以单独选择。</p>
       </fieldset>
       <label id="reason-field" hidden>任务默认具体原因<select name="reason"></select></label>
     </section>
@@ -106,7 +107,7 @@
         <label class="file-label">选择二维码图片<input id="files" type="file" accept="image/*" multiple></label>
         <span class="muted">每次最多 9 张图片</span>
       </div>
-      <p class="muted">每条链接可单独指定具体原因；留空时沿用上方的任务默认原因。</p>
+      <p class="muted">每条链接可单独选择投诉类型和具体原因。</p>
       <p class="status" id="import-status" role="status"></p>
       <div id="links" class="stack"></div>
     </section>

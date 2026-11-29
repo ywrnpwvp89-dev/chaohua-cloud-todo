@@ -55,9 +55,17 @@ for (const { number, category, reason } of complaintCatalog) {
   choices.append(label);
 }
 
+function selectedTaskNumber() {
+  return Number(editor.elements.number.value) || 0;
+}
+
+function catalogChoice(number) {
+  return complaintCatalog.find((item) => item.number === number);
+}
+
 function updateReason() {
-  const number = Number(editor.elements.number.value);
-  const choice = complaintCatalog.find((item) => item.number === number);
+  const number = selectedTaskNumber();
+  const choice = catalogChoice(number);
   const reasons = choice?.reasons || [];
   reasonInput.replaceChildren(make('option', {
     value: '', textContent: reasons.length ? '请选择任务默认原因' : '不设置具体原因',
@@ -66,24 +74,43 @@ function updateReason() {
   reasonField.hidden = !reasons.length;
   reasonInput.required = reasons.length > 0;
   reasonInput.value = choice?.reason || '';
+  for (const link of links.values()) {
+    if (!link.typeCustomized) {
+      const previousChoice = catalogChoice(Number(link.typeInput.value));
+      const previousReason = link.reasonInput.value;
+      link.typeInput.value = number ? String(number) : '';
+      const nextChoice = catalogChoice(number);
+      link.reasonInput.value = nextChoice?.reasons?.includes(previousReason) ? previousReason : '';
+      if (!previousChoice || previousChoice.number !== number) link.reasonInput.value = '';
+    }
+  }
   refreshLinkReasons();
 }
 choices.addEventListener('change', updateReason);
 
 function refreshLinkReasons() {
-  const number = Number(editor.elements.number.value);
-  const choice = complaintCatalog.find((item) => item.number === number);
-  const reasons = choice?.reasons || [];
+  const taskNumber = selectedTaskNumber();
   for (const link of links.values()) {
+    const number = Number(link.typeInput.value);
+    const choice = catalogChoice(number);
+    const reasons = choice?.reasons || [];
     const select = link.reasonInput;
     const current = select.value;
+    const taskChoice = catalogChoice(taskNumber);
+    const inheritTaskReason = number === taskNumber && taskNumber > 0;
+    const fallback = inheritTaskReason
+      ? reasonInput.value || taskChoice?.reason || ''
+      : choice?.reason || '';
     select.replaceChildren(make('option', {
       value: '',
-      textContent: reasonInput.value ? '沿用任务默认（' + reasonInput.value + '）' : '沿用任务默认原因',
+      textContent: inheritTaskReason
+        ? fallback ? '沿用任务默认（' + fallback + '）' : '请选择具体原因'
+        : fallback ? '使用此类型默认（' + fallback + '）' : '请选择具体原因',
     }));
     for (const reason of reasons) select.append(make('option', { value: reason, textContent: reason }));
     select.value = reasons.includes(current) ? current : '';
     select.closest('label').hidden = !reasons.length;
+    select.required = reasons.length > 0 && !fallback;
   }
 }
 reasonInput.addEventListener('change', refreshLinkReasons);
@@ -99,14 +126,31 @@ function addURL(value) {
   const item = make('article', { className: 'link' });
   const heading = make('div', { className: 'link-heading' });
   const remove = make('button', { type: 'button', textContent: '移除' });
+  const typeLabel = make('label', { textContent: '此链接的投诉类型' });
+  const typeSelect = make('select', { required: true });
+  typeSelect.append(make('option', { value: '', textContent: '请选择投诉类型' }));
+  for (const choice of complaintCatalog) {
+    const caption = choice.number + '号 ' + choice.category + (choice.reason ? ' · ' + choice.reason : '');
+    typeSelect.append(make('option', { value: String(choice.number), textContent: caption }));
+  }
+  const defaultNumber = selectedTaskNumber();
+  typeSelect.value = defaultNumber ? String(defaultNumber) : '';
   const reasonLabel = make('label', { textContent: '此链接的具体原因' });
   const linkReason = make('select');
+  typeLabel.append(typeSelect);
   remove.setAttribute('aria-label', '移除链接 ' + url.href);
   remove.onclick = () => { links.delete(url.href); item.remove(); };
   reasonLabel.append(linkReason);
   heading.append(make('span', { className: 'link-url', textContent: url.href }), remove);
-  item.append(heading, reasonLabel);
-  links.set(url.href, { item, reasonInput: linkReason });
+  item.append(heading, typeLabel, reasonLabel);
+  links.set(url.href, { item, typeInput: typeSelect, reasonInput: linkReason, typeCustomized: false });
+  typeSelect.addEventListener('change', () => {
+    const link = links.get(url.href);
+    if (!link) return;
+    link.typeCustomized = true;
+    link.reasonInput.value = '';
+    refreshLinkReasons();
+  });
   list.append(item);
   refreshLinkReasons();
   return true;
@@ -196,9 +240,11 @@ editor.addEventListener('submit', async (event) => {
   const payload = {
     name: editor.elements.name.value,
     requiresKey: editor.elements.requiresKey.checked,
-    number: Number(editor.elements.number.value),
+    number: selectedTaskNumber(),
     reason: reasonInput.value,
-    links: Array.from(links, ([url, link]) => ({ url, marks: [], reason: link.reasonInput.value })),
+    links: Array.from(links, ([url, link]) => ({
+      url, marks: [], number: Number(link.typeInput.value || selectedTaskNumber()), reason: link.reasonInput.value,
+    })),
   };
   busy = true;
   const controls = Array.from(editor.elements).filter((item) => item.matches('input, textarea, select, button'));

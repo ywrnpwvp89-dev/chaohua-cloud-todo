@@ -58,14 +58,25 @@ export async function makeFeed(payload, now = new Date()) {
   const defaultReason = selectedReason || choice?.reason || '';
   if (!choice || (choice.reasons?.length && !choice.reasons.includes(defaultReason)) ||
       (defaultReason && !choice.reasons?.includes(defaultReason)) ||
-      payload.links.some((link) => link.reason && !choice.reasons?.includes(link.reason))) {
+      payload.links.some((link) => {
+        const number = Number(link.number || payload.number);
+        const linkChoice = complaintCatalog.find((item) => item.number === number);
+        const reason = link.reason || (number === choice.number ? defaultReason : linkChoice?.reason || '');
+        return !linkChoice || (linkChoice.reasons?.length && !linkChoice.reasons.includes(reason)) ||
+          (reason && !linkChoice.reasons?.includes(reason));
+      })) {
     throw new Error('请选择有效的投诉类型和原因。');
   }
   const id = crypto.randomUUID();
-  const links = payload.links.map((link) => ({
-    url: link.url, marks: link.marks || [], id: crypto.randomUUID(),
-    ...(link.reason ? { category: choice.category, reason: link.reason } : {}),
-  }));
+  const links = payload.links.map((link) => {
+    const number = Number(link.number || payload.number);
+    const linkChoice = complaintCatalog.find((item) => item.number === number);
+    const reason = link.reason || (number === choice.number ? defaultReason : linkChoice?.reason || '');
+    return {
+      url: link.url, marks: link.marks || [], id: crypto.randomUUID(),
+      number, category: linkChoice.category, ...(reason ? { reason } : {}),
+    };
+  });
   const task = {
     id, name: payload.name.trim() || dateFormat.format(now),
     createdAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
