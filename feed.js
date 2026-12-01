@@ -1,4 +1,4 @@
-import { complaintCatalog } from './complaint-catalog.js';
+import { complaintCatalog, normalizeComplaintLink } from './complaint-catalog.js';
 
 export const owner = 'ywrnpwvp89-dev';
 export const repository = 'chaohua-cloud-todo';
@@ -53,12 +53,20 @@ export async function verifyPublisher(token) {
 }
 
 export async function makeFeed(payload, now = new Date()) {
+  let normalizedLinks;
+  try {
+    normalizedLinks = payload.links.map((link) => ({
+      ...link, url: normalizeComplaintLink(link.url).href,
+    }));
+  } catch (error) {
+    throw new Error('链接无效：' + (error.message || '请检查链接'));
+  }
   const choice = complaintCatalog.find(({ number }) => number === payload.number);
   const selectedReason = payload.reason || undefined;
   const defaultReason = selectedReason || choice?.reason || '';
   if (!choice || (choice.reasons?.length && !choice.reasons.includes(defaultReason)) ||
       (defaultReason && !choice.reasons?.includes(defaultReason)) ||
-      payload.links.some((link) => {
+      normalizedLinks.some((link) => {
         const number = Number(link.number || payload.number);
         const linkChoice = complaintCatalog.find((item) => item.number === number);
         const reason = link.reason || (number === choice.number ? defaultReason : linkChoice?.reason || '');
@@ -68,7 +76,7 @@ export async function makeFeed(payload, now = new Date()) {
     throw new Error('请选择有效的投诉类型和原因。');
   }
   const id = crypto.randomUUID();
-  const links = payload.links.map((link) => {
+  const links = normalizedLinks.map((link) => {
     const number = Number(link.number || payload.number);
     const linkChoice = complaintCatalog.find((item) => item.number === number);
     const reason = link.reason || (number === choice.number ? defaultReason : linkChoice?.reason || '');
