@@ -54,9 +54,9 @@
   <section class="card stack" id="ranking" hidden aria-labelledby="ranking-heading">
     <h2 id="ranking-heading">跨设备排行榜</h2>
     <div class="actions"><button type="button" id="ranking-return">返回发布待办</button></div>
-    <p class="muted">管理员登录后查看总榜，并可为参与设备生成邀请码。</p>
-    <form id="ranking-login" class="stack">
-      <p class="muted">管理员账号用于查看总榜和生成参与设备的邀请码。</p>
+    <p class="muted">使用当前登录的管理员 GitHub 令牌查看总榜并生成邀请码；令牌没有排行榜权限时，可改用管理员账号登录。</p>
+    <form id="ranking-login" class="stack" hidden>
+      <p class="muted">管理员账号仅在上面的 GitHub 令牌无法访问排行榜时使用。</p>
       <label>管理员账号<input name="username" autocomplete="username" required></label>
       <label>管理员密码<input name="password" type="password" autocomplete="current-password" required></label>
       <div class="actions"><button class="primary" type="submit">登录排行榜</button></div>
@@ -102,6 +102,7 @@
     <section class="card stack" aria-labelledby="links-heading">
       <h2 id="links-heading">链接与二维码</h2>
       <label>批量粘贴链接<textarea id="paste" rows="3" placeholder="每行一个链接，也可用空格分隔"></textarea></label>
+      <p class="muted">支持：微博帖子链接（weibo.com/&lt;uid&gt;/&lt;id&gt;、m.weibo.cn/detail/&lt;id&gt;）、reportspamobile 举报页、用户主页（weibo.com/u/&lt;uid&gt;）、t.cn 短链。http 会自动升级为 https；weibo.cn/sinaurl 直达链接会自动转换为举报页。</p>
       <div class="actions">
         <button id="add" type="button">添加链接</button>
         <label class="file-label">选择二维码图片<input id="files" type="file" accept="image/*" multiple></label>
