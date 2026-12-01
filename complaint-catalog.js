@@ -27,3 +27,66 @@ export const complaintCatalog = [
   { number: 17, category: '垃圾行为或内容', reasons: ['骚扰信息', '虚假互动', '违规招募', '违规导流', '其他垃圾信息'] },
   { number: 18, category: '权益投诉', reasons: ['人身权益', '涉企侵权', '知识产权', '内容抄袭'] },
 ];
+
+const complaintHosts = new Set([
+  't.cn', 'weibo.com', 'www.weibo.com', 'm.weibo.cn', 'weibo.cn',
+  'service.account.weibo.com',
+]);
+
+// 管理员页/发布端共用的链接规范化：统一 https、校验微博域名，
+// 并把旧版 weibo.cn/sinaurl 直达链接转成 reportspamobile 举报页。
+// t.cn 短链保留原样，由客户端跟随跳转（浏览器端会受到 CORS 限制）。
+export function normalizeComplaintLink(value) {
+  const text = String(value || '').trim();
+  if (!text) throw new Error('链接为空');
+  // 旧版也接受裸微博 ID（15 位以上）；直接转成帖子举报页。
+  if (/^\d{15,24}$/.test(text)) {
+    return new URL('https://service.account.weibo.com/reportspamobile?rid=' + text + '&type=1&from=20000');
+  }
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new Error('链接地址无效');
+  }
+  if (!/^https?:$/.test(url.protocol)) throw new Error('只支持 HTTP/HTTPS 链接');
+  const host = url.hostname.toLowerCase();
+  if (!complaintHosts.has(host)) {
+    throw new Error('只支持微博链接（weibo.com、m.weibo.cn、t.cn、service.account.weibo.com）');
+  }
+  if (url.protocol === 'http:') url.protocol = 'https:';
+  if ((host === 'weibo.cn' || host === 'www.weibo.cn') && url.pathname === '/sinaurl') {
+    const goto = url.searchParams.get('goto') || '';
+    let decoded = goto;
+    try { decoded = decodeURIComponent(goto); } catch { /* keep raw */ }
+    const match = decoded.match(/(?:comment_id|rid)(?:=|%3D)(\d{10,})/i);
+    if (!match) throw new Error('无法从该微博直达链接解析举报 ID');
+    const type = /comment/i.test(decoded) ? '2' : '1';
+    return new URL('https://service.account.weibo.com/reportspamobile?rid=' + match[1]
+      + '&type=' + type + '&from=' + (type === '2' ? '40000' : '20000'));
+  }
+  if (host === 't.cn') return url;
+  if (host === 'service.account.weibo.com') {
+    if (!url.pathname.startsWith('/reportspamobile')) {
+      throw new Error('举报页地址应以 /reportspamobile 开头');
+    }
+    if (!url.searchParams.get('rid')) throw new Error('举报页链接缺少 rid');
+    if (!url.searchParams.get('type')) url.searchParams.set('type', '1');
+    if (!url.searchParams.get('from')) {
+      url.searchParams.set('from', url.searchParams.get('type') === '1' ? '20000' : '40000');
+    }
+    return url;
+  }
+  if (host === 'm.weibo.cn') {
+    if (!/^\/(?:detail|status)\/[A-Za-z0-9]+$/.test(url.pathname)
+        && !/^\/u\/\d{4,20}$/.test(url.pathname)) {
+      throw new Error('仅支持微博帖子或用户主页链接');
+    }
+    return url;
+  }
+  if (!/^\/(?:u\/)?\d{4,20}(?:\/[A-Za-z0-9]+)?$/.test(url.pathname)
+      && !/^\/detail\/[A-Za-z0-9]+$/.test(url.pathname)) {
+    throw new Error('仅支持微博帖子或用户主页链接');
+  }
+  return url;
+}
