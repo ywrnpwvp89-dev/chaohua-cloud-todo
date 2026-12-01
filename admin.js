@@ -1,5 +1,5 @@
 import { createRankingInvite, signInRanking, loadRanking, loadTaskHistory, makeFeed, publishFeed, verifyPublisher } from './feed.js';
-import { complaintCatalog } from './complaint-catalog.js';
+import { complaintCatalog, normalizeComplaintLink } from './complaint-catalog.js';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -116,10 +116,10 @@ function refreshLinkReasons() {
 reasonInput.addEventListener('change', refreshLinkReasons);
 
 function addURL(value) {
-  if (!/^https?:\/\//i.test(value) || value.length > 2048 || /\s|[\u0000-\u001f\u007f]/u.test(value)) {
-    throw new Error('需要 HTTP 或 HTTPS 链接');
+  if (value.length > 2048 || /\s|[\u0000-\u001f\u007f]/u.test(value)) {
+    throw new Error('链接不能包含空白或控制字符');
   }
-  const url = new URL(value);
+  const url = normalizeComplaintLink(value);
   if (url.href.length > 2048 || url.username || url.password || !url.hostname) throw new Error('链接地址无效');
   if (links.has(url.href)) return false;
   if (links.size >= 200) throw new Error('一个任务最多 200 条链接');
@@ -455,7 +455,15 @@ function showRanking() {
   $('#ranking-return').hidden = Boolean(token);
   ranking.hidden = false;
   if (location.hash !== '#ranking') window.history.replaceState(null, '', '#ranking');
-  refreshRanking();
+  // 入口登录用的 GitHub 令牌本身已包含管理员权限，直接作为排行榜凭据。
+  if (token) {
+    setRankingSession(token);
+    rankingStatus.textContent = '正在用当前管理员令牌读取排行榜…';
+    refreshRanking();
+  } else {
+    setRankingSession('');
+    rankingStatus.textContent = '请重新登录管理员令牌。';
+  }
 }
 
 function clearRankingLink() {
@@ -472,6 +480,7 @@ for (const id of ['#nav-task', '#nav-ota', '#nav-history']) $(id)?.addEventListe
 
 function setRankingSession(session) {
   rankingSession = session;
+  // 有凭据时隐藏账号密码表单；令牌被排行榜服务拒绝时才回退到账号登录。
   rankingLogin.hidden = Boolean(session);
   rankingAccess.hidden = rankingInvite.hidden = !session;
   $('#ranking-invite-result').hidden = true;
@@ -553,7 +562,11 @@ async function refreshRanking() {
     rankingStatus.textContent = rows.length ? '已刷新 · ' + rows.length + ' 个 App 账号' : '还没有设备上传排行榜。';
   } catch (error) {
     if (session !== rankingSession) return;
-    if (error.status === 401) setRankingSession('');
+    if (error.status === 401) {
+      setRankingSession('');
+      rankingStatus.textContent = '当前令牌没有排行榜权限，请改用管理员账号登录。';
+      return;
+    }
     rankingStatus.textContent = error.message || '无法读取排行榜。';
   } finally {
     button.disabled = false;
