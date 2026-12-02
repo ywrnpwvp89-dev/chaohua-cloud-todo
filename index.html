@@ -8,7 +8,7 @@
 <title>发布云端待办 · 超话随手记</title>
 <link rel="stylesheet" href="./style.css">
 <script src="./jsQR.js" defer></script>
-<script src="./admin.js" type="module"></script>
+<script src="./admin.js?v=20261202-ranking" type="module"></script>
 </head>
 <body>
 <main class="shell">
@@ -18,10 +18,11 @@
   </header>
   <form id="login" class="card stack">
     <h2>管理员登录</h2>
-    <label>GitHub 发布令牌<input name="token" type="password" autocomplete="off" required></label>
-    <p class="muted">使用你的 GitHub 账号创建仅用于待办仓库、具有 Contents 读写权限的细粒度令牌。</p>
+    <label>GitHub 密钥<input name="token" type="password" autocomplete="off" required></label>
+    <p class="muted">可输入发布待办密钥，或输入有排行榜权限的密钥直接进入排行榜。</p>
     <div class="actions">
       <button type="submit" class="primary">验证并进入</button>
+      <button type="submit" value="ranking">进入排行榜</button>
       <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建 GitHub 令牌</a>
     </div>
     <p id="login-status" class="status" role="status"></p>
@@ -54,15 +55,12 @@
   <section class="card stack" id="ranking" hidden aria-labelledby="ranking-heading">
     <h2 id="ranking-heading">跨设备排行榜</h2>
     <div class="actions"><button type="button" id="ranking-return">返回发布待办</button></div>
-    <p class="muted">使用当前登录的管理员 GitHub 令牌查看总榜并生成邀请码；令牌没有排行榜权限时，可改用管理员账号登录。</p>
-    <form id="ranking-login" class="stack" hidden>
-      <p class="muted">管理员账号仅在上面的 GitHub 令牌无法访问排行榜时使用。</p>
-      <label>管理员账号<input name="username" autocomplete="username" required></label>
-      <label>管理员密码<input name="password" type="password" autocomplete="current-password" required></label>
-      <div class="actions"><button class="primary" type="submit">登录排行榜</button></div>
+    <form id="ranking-login" class="stack">
+      <label>排行榜 GitHub 密钥<input name="token" type="password" autocomplete="off" required></label>
+      <div class="actions"><button class="primary" type="submit">验证密钥</button></div>
     </form>
     <form id="ranking-access" class="stack" hidden>
-      <div class="actions"><button id="ranking-refresh" class="primary" type="submit">刷新排行榜</button><button id="ranking-logout" type="button">退出排行榜</button></div>
+      <div class="actions"><button id="ranking-refresh" class="primary" type="submit">刷新排行榜</button><button id="ranking-logout" type="button">更换密钥</button></div>
     </form>
     <p id="ranking-status" class="status" role="status"></p>
     <form id="ranking-invite" class="stack" hidden>

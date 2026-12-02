@@ -1,4 +1,4 @@
-import { createRankingInvite, signInRanking, loadRanking, loadTaskHistory, makeFeed, publishFeed, verifyPublisher } from './feed.js';
+import { createRankingInvite, loadRanking, loadTaskHistory, makeFeed, publishFeed, verifyPublisher } from './feed.js?v=20261202-ranking';
 import { complaintCatalog, normalizeComplaintLink } from './complaint-catalog.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -15,27 +15,45 @@ let token = '';
 let pending;
 
 const login = $('#login');
-const loginButton = login.querySelector('button');
+const loginButtons = [...login.querySelectorAll('button')];
 login.addEventListener('submit', async (event) => {
   event.preventDefault();
-  loginButton.disabled = true;
+  const rankingOnly = event.submitter?.value === 'ranking';
+  for (const button of loginButtons) button.disabled = true;
   const value = login.elements.token.value.trim();
   login.elements.token.value = '';
-  $('#login-status').textContent = '正在验证 GitHub 权限…';
+  const status = $('#login-status');
+  status.textContent = '正在验证 GitHub 权限…';
   try {
-    if (!value.startsWith('github_pat_')) throw new Error('请输入 GitHub 细粒度个人访问令牌。');
-    await verifyPublisher(value);
-    token = value;
-    login.hidden = true;
-    editor.hidden = false;
-    $('#admin-nav').hidden = false;
-    $('#logout').hidden = false;
-    editor.elements.name.focus();
+    if (!/^github_pat_[A-Za-z0-9_]+$/.test(value)) throw new Error('请输入 GitHub 细粒度个人访问令牌。');
+    let publisher = false;
+    if (!rankingOnly) {
+      try {
+        await verifyPublisher(value);
+        publisher = true;
+      } catch {
+        // 单独授权给排行榜仓库的密钥也可从首页登录。
+      }
+    }
+    if (publisher) {
+      token = value;
+      login.hidden = true;
+      editor.hidden = false;
+      $('#admin-nav').hidden = false;
+      $('#logout').hidden = false;
+      editor.elements.name.focus();
+    } else {
+      const rows = await loadRanking(value);
+      setRankingSession(value);
+      showRanking(false);
+      renderRanking(rows);
+    }
+    status.textContent = '';
   } catch (error) {
-    $('#login-status').textContent = error.message || '登录失败，请重试。';
+    status.textContent = error.message || '登录失败，请重试。';
     login.elements.token.focus();
   } finally {
-    loginButton.disabled = false;
+    for (const button of loginButtons) button.disabled = false;
   }
 });
 
@@ -445,34 +463,32 @@ const ranking = $('#ranking');
 const rankingLogin = $('#ranking-login');
 const rankingInvite = $('#ranking-invite');
 let rankingSession = '';
+let triedPublisherKey = false;
 const rankingAccess = $('#ranking-access');
 const rankingStatus = $('#ranking-status');
 const table = $('#ranking-table');
-function showRanking() {
-  for (const panel of [login, editor, $('#result'), ota, history]) {
-    if (panel) panel.hidden = true;
-  }
+function showRanking(refresh = true) {
+  for (const panel of [login, editor, $('#result'), ota, history]) panel.hidden = true;
   $('#ranking-return').hidden = Boolean(token);
   ranking.hidden = false;
   if (location.hash !== '#ranking') window.history.replaceState(null, '', '#ranking');
-  // 入口登录用的 GitHub 令牌本身已包含管理员权限，直接作为排行榜凭据。
-  if (token) {
+  if (!refresh) return;
+  if (!rankingSession && token && !triedPublisherKey) {
+    triedPublisherKey = true;
     setRankingSession(token);
-    rankingStatus.textContent = '正在用当前管理员令牌读取排行榜…';
-    refreshRanking();
-  } else {
-    setRankingSession('');
-    rankingStatus.textContent = '请重新登录管理员令牌。';
   }
+  if (rankingSession) refreshRanking();
 }
 
 function clearRankingLink() {
   if (location.hash === '#ranking') window.history.replaceState(null, '', location.pathname + location.search);
 }
 
-$('#nav-ranking').onclick = showRanking;
+$('#nav-ranking').onclick = () => showRanking();
 $('#ranking-return').onclick = () => {
   clearRankingLink();
+  setRankingSession('');
+  rankingStatus.textContent = '';
   ranking.hidden = true;
   login.hidden = false;
 };
@@ -480,7 +496,6 @@ for (const id of ['#nav-task', '#nav-ota', '#nav-history']) $(id)?.addEventListe
 
 function setRankingSession(session) {
   rankingSession = session;
-  // 有凭据时隐藏账号密码表单；令牌被排行榜服务拒绝时才回退到账号登录。
   rankingLogin.hidden = Boolean(session);
   rankingAccess.hidden = rankingInvite.hidden = !session;
   $('#ranking-invite-result').hidden = true;
@@ -494,21 +509,26 @@ function setRankingSession(session) {
 $('#ranking-logout').onclick = () => {
   setRankingSession('');
   rankingStatus.textContent = '';
+  rankingLogin.elements.token.focus();
 };
 
 rankingLogin.addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = rankingLogin.querySelector('button');
+  const input = rankingLogin.elements.token;
+  const value = input.value.trim();
+  input.value = '';
   button.disabled = true;
-  rankingStatus.textContent = '正在验证管理员账号…';
-  const { username, password } = rankingLogin.elements;
-  const submitted = password.value;
-  password.value = '';
+  rankingStatus.textContent = '正在验证排行榜密钥…';
   try {
-    setRankingSession(await signInRanking(username.value.trim(), submitted));
-    await refreshRanking();
+    const rows = await loadRanking(value);
+    if (ranking.hidden) return;
+    setRankingSession(value);
+    renderRanking(rows);
   } catch (error) {
-    rankingStatus.textContent = error.message || '管理员登录失败。';
+    if (ranking.hidden) return;
+    rankingStatus.textContent = error.message || '无法验证排行榜密钥。';
+    input.focus();
   } finally {
     button.disabled = false;
   }
@@ -549,22 +569,12 @@ async function refreshRanking() {
   try {
     const rows = await loadRanking(session);
     if (session !== rankingSession) return;
-    const body = table.querySelector('tbody');
-    body.replaceChildren();
-    for (const [index, row] of rows.entries()) {
-      const line = make('tr');
-      for (const value of [index + 1, row.nickname, row.checkIns, row.comments, row.reposts, row.posts, row.total]) {
-        line.append(make('td', { textContent: String(value) }));
-      }
-      body.append(line);
-    }
-    table.hidden = !rows.length;
-    rankingStatus.textContent = rows.length ? '已刷新 · ' + rows.length + ' 个 App 账号' : '还没有设备上传排行榜。';
+    renderRanking(rows);
   } catch (error) {
     if (session !== rankingSession) return;
     if (error.status === 401) {
       setRankingSession('');
-      rankingStatus.textContent = '当前令牌没有排行榜权限，请改用管理员账号登录。';
+      rankingStatus.textContent = '当前密钥没有排行榜权限，请输入有权限的密钥。';
       return;
     }
     rankingStatus.textContent = error.message || '无法读取排行榜。';
@@ -572,4 +582,18 @@ async function refreshRanking() {
     button.disabled = false;
   }
 }
+function renderRanking(rows) {
+  const body = table.querySelector('tbody');
+  body.replaceChildren();
+  for (const [index, row] of rows.entries()) {
+    const line = make('tr');
+    for (const value of [index + 1, row.nickname, row.checkIns, row.comments, row.reposts, row.posts, row.total]) {
+      line.append(make('td', { textContent: String(value) }));
+    }
+    body.append(line);
+  }
+  table.hidden = !rows.length;
+  rankingStatus.textContent = rows.length ? '已刷新 · ' + rows.length + ' 个 App 账号' : '还没有设备上传排行榜。';
+}
+
 if (location.hash === '#ranking') showRanking();

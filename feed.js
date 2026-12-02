@@ -193,11 +193,6 @@ export async function loadRanking(session) {
   return result.rows;
 }
 
-export async function signInRanking(username, password) {
-  const { session } = await rankingRequest('/admin/login', null, { username, password });
-  return session;
-}
-
 export async function createRankingInvite(session, device) {
   const { invite } = await rankingRequest('/admin/invite', session, { device });
   return invite;
