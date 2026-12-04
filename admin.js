@@ -1,4 +1,4 @@
-import { createRankingInvite, loadRanking, loadTaskHistory, makeFeed, publishFeed, verifyPublisher } from './feed.js?v=20261202-ranking';
+import { createRankingInvite, loadRanking, loadTaskHistory, makeFeed, publishFeed, verifyPublisher } from './feed.js?v=20261204-copy';
 import { complaintCatalog, normalizeComplaintLink } from './complaint-catalog.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -23,9 +23,9 @@ login.addEventListener('submit', async (event) => {
   const value = login.elements.token.value.trim();
   login.elements.token.value = '';
   const status = $('#login-status');
-  status.textContent = '正在验证 GitHub 权限…';
+  status.textContent = '正在验证密钥权限…';
   try {
-    if (!/^github_pat_[A-Za-z0-9_]+$/.test(value)) throw new Error('请输入 GitHub 细粒度个人访问令牌。');
+    if (!/^github_pat_[A-Za-z0-9_]+$/.test(value)) throw new Error('请输入有效的访问密钥。');
     let publisher = false;
     if (!rankingOnly) {
       try {

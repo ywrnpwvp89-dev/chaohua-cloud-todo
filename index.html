@@ -8,7 +8,7 @@
 <title>发布云端待办 · 超话随手记</title>
 <link rel="stylesheet" href="./style.css">
 <script src="./jsQR.js" defer></script>
-<script src="./admin.js?v=20261202-ranking" type="module"></script>
+<script src="./admin.js?v=20261204-copy" type="module"></script>
 </head>
 <body>
 <main class="shell">
@@ -18,19 +18,18 @@
   </header>
   <form id="login" class="card stack">
     <h2>管理员登录</h2>
-    <label>GitHub 密钥<input name="token" type="password" autocomplete="off" required></label>
+    <label>访问密钥<input name="token" type="password" autocomplete="off" required></label>
     <p class="muted">可输入发布待办密钥，或输入有排行榜权限的密钥直接进入排行榜。</p>
     <div class="actions">
       <button type="submit" class="primary">验证并进入</button>
       <button type="submit" value="ranking">进入排行榜</button>
-      <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建 GitHub 令牌</a>
     </div>
     <p id="login-status" class="status" role="status"></p>
   </form>
   <section class="card result stack" id="result" hidden aria-labelledby="published">
     <h2 id="published">已发布</h2>
     <p id="published-summary"></p>
-    <p class="muted">GitHub Pages 更新后，App 刷新即可收到任务。</p>
+    <p class="muted">网页更新后，App 刷新即可收到任务。</p>
     <div id="key-panel" class="stack" hidden>
       <label>任务密钥<input id="key" readonly></label>
       <div class="actions"><button type="button" id="copy">复制密钥</button><span id="copy-status" role="status"></span></div>
@@ -56,7 +55,7 @@
     <h2 id="ranking-heading">跨设备排行榜</h2>
     <div class="actions"><button type="button" id="ranking-return">返回发布待办</button></div>
     <form id="ranking-login" class="stack">
-      <label>排行榜 GitHub 密钥<input name="token" type="password" autocomplete="off" required></label>
+      <label>排行榜密钥<input name="token" type="password" autocomplete="off" required></label>
       <div class="actions"><button class="primary" type="submit">验证密钥</button></div>
     </form>
     <form id="ranking-access" class="stack" hidden>

@@ -34,21 +34,21 @@ async function request(path, token, method = 'GET', body, accept = 'application/
     body: body ? JSON.stringify(body) : undefined,
   });
   if ([401, 403, 404].includes(response.status)) {
-    throw new Error('GitHub 未授权。请确认令牌属于你的账号、未过期，并且对待办仓库具有 Contents 读写权限。');
+    throw new Error('密钥验证失败，请确认密钥有效且具有发布待办权限。');
   }
   if ([409, 422].includes(response.status)) {
-    throw new Error('任务文件已变更或 GitHub 拒绝了更新，请重新检查后再发布。');
+    throw new Error('任务文件已变更或更新被拒绝，请重新检查后再发布。');
   }
-  if (!response.ok) throw new Error('GitHub 暂不可用，请稍后重试。');
+  if (!response.ok) throw new Error('待办服务暂不可用，请稍后重试。');
   return response.json();
 }
 
 export async function verifyPublisher(token) {
   const user = await request('/user', token);
-  if (user.login?.toLowerCase() !== owner) throw new Error('请使用发布管理员的 GitHub 账号凭据。');
+  if (user.login?.toLowerCase() !== owner) throw new Error('请使用有发布权限的管理员密钥。');
   const repo = await request(repoPath, token);
   if (repo.permissions?.push !== true || repo.default_branch !== 'main') {
-    throw new Error('当前 GitHub 凭据无法写入待办仓库。');
+    throw new Error('当前密钥没有发布待办权限。');
   }
 }
 
@@ -180,7 +180,7 @@ async function rankingRequest(path, session, payload) {
   });
   const result = await response.json();
   if (!response.ok) {
-    const error = new Error(result.error || '无法读取排行榜。');
+    const error = new Error(response.status === 401 ? '请输入有排行榜权限的密钥。' : result.error || '无法读取排行榜。');
     error.status = response.status;
     throw error;
   }
