@@ -143,6 +143,46 @@ export async function loadTaskHistory(token, { ref = 'main', page = 1 } = {}) {
   };
 }
 
+export async function decryptLinks(sealed, keyHex) {
+  if (typeof sealed !== 'string' || !/^[0-9a-f]{64}$/i.test(keyHex || '')) {
+    throw new Error('任务密钥格式无效。');
+  }
+  let bytes;
+  try {
+    bytes = Uint8Array.from(atob(sealed), (char) => char.charCodeAt(0));
+  } catch {
+    throw new Error('加密链接格式无效。');
+  }
+  if (bytes.length <= 12) throw new Error('加密链接格式无效。');
+  const rawKey = Uint8Array.from(keyHex.match(/.{2}/g), (part) => parseInt(part, 16));
+  const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+  let plain;
+  try {
+    plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12));
+  } catch {
+    throw new Error('密钥不正确，无法解密这批链接。');
+  }
+  const value = JSON.parse(decoder.decode(plain));
+  if (!Array.isArray(value)) throw new Error('解密后的链接格式无效。');
+  return value;
+}
+
+/** Replace an existing task in the latest feed while keeping its task ID. */
+export async function replaceFeed(token, feed) {
+  const current = await readFeed(token, 'main');
+  const index = current.records.findIndex((record) => record.task.id === feed.task.id);
+  if (index < 0) throw new Error('该任务已不在最近五批中，无法原地替换；请新建任务。');
+  const records = current.records.slice();
+  records[index] = feed;
+  const top = records[0];
+  await request(filePath, token, 'PUT', {
+    message: '重置云端待办密钥',
+    content: base64(textEncoder.encode(JSON.stringify({ ...top, tasks: records }) + '\n')),
+    sha: current.sha,
+    branch: 'main',
+  });
+}
+
 export async function publishFeed(token, feed, retry = false) {
   const current = await readFeed(token, 'main');
   // Keep the original ID and key if GitHub committed an earlier attempt.
