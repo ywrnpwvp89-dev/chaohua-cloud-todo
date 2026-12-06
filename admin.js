@@ -1,4 +1,4 @@
-import { createRankingInvite, loadRanking, loadTaskHistory, makeFeed, publishFeed, verifyPublisher } from './feed.js?v=20261204-copy';
+import { createRankingInvite, decryptLinks, loadRanking, loadTaskHistory, makeFeed, publishFeed, replaceFeed, verifyPublisher } from './feed.js?v=20261206-keys';
 import { complaintCatalog, normalizeComplaintLink } from './complaint-catalog.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -13,6 +13,33 @@ const publish = $('#publish');
 let busy = false;
 let token = '';
 let pending;
+
+const TASK_VAULT = 'chaohuaTaskKeyVaultV1';
+function taskVault() {
+  try {
+    const value = JSON.parse(localStorage.getItem(TASK_VAULT) || '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+function saveTaskVault(vault) {
+  try { localStorage.setItem(TASK_VAULT, JSON.stringify(vault)); } catch {}
+}
+function rememberTaskKey(task, key, urls) {
+  if (!task?.id || !key) return;
+  const vault = taskVault();
+  vault[task.id] = { key, name: task.name, createdAt: task.createdAt, links: urls };
+  saveTaskVault(vault);
+}
+async function copyValue(value, status) {
+  try {
+    await navigator.clipboard.writeText(value);
+    status.textContent = '已复制';
+  } catch {
+    status.textContent = '请手动复制';
+  }
+}
 
 const login = $('#login');
 const loginButtons = [...login.querySelectorAll('button')];
@@ -40,6 +67,8 @@ login.addEventListener('submit', async (event) => {
       login.hidden = true;
       editor.hidden = false;
       $('#admin-nav').hidden = false;
+      $('#admin-guides').hidden = false;
+      $('#guide-note').hidden = true;
       $('#logout').hidden = false;
       editor.elements.name.focus();
     } else {
@@ -284,6 +313,7 @@ editor.addEventListener('submit', async (event) => {
     $('#published-summary').textContent = task.name + ' · ' + task.linkCount + ' 条链接';
     $('#key').value = key || '';
     $('#key-panel').hidden = !key;
+    if (key) rememberTaskKey(task, key, payload.links.map((link) => link.url));
     $('#result').hidden = !showResult;
     if (showResult) $('#next').focus();
   } catch (error) {
@@ -340,7 +370,8 @@ $('#nav-history').onclick = () => {
 refreshHistory.onclick = () => showHistory(true);
 moreHistory.onclick = () => showHistory(false);
 
-function historyEntry({ task, links }) {
+function historyEntry(record) {
+  const { task, links } = record;
   const entry = make('details', { className: 'history-entry' });
   const heading = make('summary');
   heading.append(
@@ -354,8 +385,52 @@ function historyEntry({ task, links }) {
     ? [task.number + ' 号', task.category, task.reason].filter(Boolean).join(' · ')
     : task.marks?.length ? '任务编号 ' + task.marks.map((number) => number + ' 号').join('、') : '';
   body.append(make('p', { className: 'muted', textContent: [time, category].filter(Boolean).join(' · ') }));
+
   if (task.requiresKey) {
     body.append(make('p', { className: 'muted', textContent: '链接已加密。' }));
+    const saved = taskVault()[task.id];
+    if (saved?.key) {
+      const keyRow = make('div', { className: 'key-actions' });
+      const keyInput = make('input', { value: saved.key, readOnly: true, className: 'history-key' });
+      keyInput.setAttribute('aria-label', '任务密钥');
+      const copy = make('button', { type: 'button', textContent: '复制密钥' });
+      const copyStatus = make('span', { className: 'muted' });
+      copy.onclick = () => copyValue(saved.key, copyStatus);
+      keyRow.append(keyInput, copy, copyStatus);
+      body.append(keyRow);
+
+      const linksBox = make('div');
+      const view = make('button', { type: 'button', textContent: '查看链接' });
+      view.onclick = async () => {
+        view.disabled = true;
+        try {
+          const items = await decryptLinks(record.sealedLinks, saved.key);
+          if (!items.length) { linksBox.textContent = '没有链接。'; return; }
+          const list = make('ul', { className: 'history-links' });
+          for (const item of items) {
+            const line = make('li');
+            if (/^https?:\/\//i.test(item.url)) {
+              line.append(make('a', { href: item.url, textContent: item.url, target: '_blank', rel: 'noopener noreferrer' }));
+            } else {
+              line.textContent = item.url;
+            }
+            list.append(line);
+          }
+          linksBox.replaceChildren(list);
+        } catch (error) {
+          linksBox.textContent = error.message || '无法解密链接。';
+        } finally {
+          view.disabled = false;
+        }
+      };
+      body.append(view, linksBox);
+      body.append(make('p', { className: 'muted', textContent: '密钥保存在本机浏览器，清理浏览器数据后会丢失。' }));
+    } else {
+      body.append(make('p', { className: 'muted', textContent: '本机没有保存该任务密钥，无法从服务器解密。若还保留这批链接，可以重置密钥。' }));
+    }
+    const reset = make('button', { type: 'button', textContent: '重置密钥…' });
+    reset.onclick = () => showResetForm(entry, record);
+    body.append(reset);
   } else {
     const urls = make('ul', { className: 'history-links' });
     for (const { url } of links || []) {
@@ -371,6 +446,63 @@ function historyEntry({ task, links }) {
   }
   entry.append(heading, body);
   return entry;
+}
+
+function showResetForm(entry, record) {
+  if (entry.querySelector('.reset-key')) return;
+  const { task } = record;
+  const number = Number(task.number || task.marks?.[0] || 0);
+  const form = make('form', { className: 'stack reset-key' });
+  const label = make('label', { textContent: '重新粘贴这批链接（每行一条）' });
+  const area = make('textarea', { rows: 4, required: true, placeholder: '每行一个微博链接' });
+  const status = make('p', { className: 'status' });
+  const submit = make('button', { type: 'submit', className: 'primary', textContent: '生成新密钥并替换任务' });
+  form.append(label, area, submit, status);
+  entry.append(form);
+  if (!number) {
+    status.textContent = '该任务缺少投诉类型，无法重置；请新建任务。';
+    submit.disabled = true;
+    return;
+  }
+  const saved = taskVault()[task.id];
+  if (saved?.links?.length) {
+    area.value = saved.links.join('\n');
+  } else if (saved?.key) {
+    decryptLinks(record.sealedLinks, saved.key)
+      .then((items) => { area.value = items.map((item) => item.url).join('\n'); })
+      .catch(() => {});
+  }
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const urls = area.value.trim().split(/\s+/u).filter(Boolean);
+    if (!urls.length) { status.textContent = '至少粘贴一条链接。'; return; }
+    submit.disabled = true;
+    status.textContent = '正在生成新密钥并替换…';
+    try {
+      const { feed, key } = await makeFeed({
+        name: task.name, requiresKey: true, number,
+        reason: task.reason || '',
+        links: urls.map((url) => ({ url, marks: [], number, reason: task.reason || '' })),
+      });
+      feed.task.id = task.id;
+      feed.task.createdAt = task.createdAt;
+      await replaceFeed(token, feed);
+      rememberTaskKey(feed.task, key, urls);
+      historyLoaded = false;
+      history.hidden = true;
+      editor.hidden = true;
+      ota.hidden = true;
+      ranking.hidden = true;
+      $('#published-summary').textContent = '已重置密钥：' + task.name;
+      $('#key').value = key;
+      $('#key-panel').hidden = false;
+      $('#result').hidden = false;
+      $('#next').focus();
+    } catch (error) {
+      status.textContent = error.message || '重置失败，请重试。';
+      submit.disabled = false;
+    }
+  };
 }
 
 async function showHistory(refresh) {
