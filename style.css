@@ -76,3 +76,11 @@ legend { padding: 0 0 6px; font-weight: 650; }
 
 #ota h3 { margin: 0; }
 .release-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.quick-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 18px; margin: 0 0 8px; font-size: .92rem; }
+.quick-links a { color: var(--primary); font-weight: 650; }
+.quick-links span { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+#guide-note { margin: 0 0 18px; }
+.key-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.history-key { font-family: ui-monospace, monospace; }
+.reset-key { border-top: 1px dashed var(--line); padding-top: 12px; }
