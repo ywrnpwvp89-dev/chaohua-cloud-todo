@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://api.github.com https://chaohua-ranking-api.pages.dev; base-uri 'none'; form-action 'none'">
+<title>发布云端待办 · 超话随手记</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./jsQR.js" defer></script>
+<script src="./admin.js?v=20261206-keys" type="module"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="top">
+    <div><span class="brand">超话随手记</span><h1>发布云端待办</h1></div>
+    <button id="logout" type="button" hidden>退出登录</button>
+  </header>
+  <nav class="quick-links" aria-label="帮助与反馈">
+    <a href="https://vcnmfckeg5l0.feishu.cn/share/base/shrcnJlMPK1bVTz9TCHQxQ9YnxC" target="_blank" rel="noopener noreferrer">反馈问题 / 提需求</a>
+    <span id="admin-guides" hidden>
+      <a href="https://vcnmfckeg5l0.feishu.cn/wiki/AkhawT7JriVUjckILfqciX4Gnfg" target="_blank" rel="noopener noreferrer">操作指南（管理员）</a>
+      <a href="https://vcnmfckeg5l0.feishu.cn/docx/XF94dDTa1o1bYLxS3urciXQjnsf" target="_blank" rel="noopener noreferrer">使用指南（用户）</a>
+    </span>
+  </nav>
+  <p class="muted" id="guide-note">反馈入口无需密钥；操作指南和使用指南在管理员登录后显示。</p>
+  <form id="login" class="card stack">
+    <h2>管理员登录</h2>
+    <label>访问密钥<input name="token" type="password" autocomplete="off" required></label>
+    <p class="muted">可输入发布待办密钥，或输入有排行榜权限的密钥直接进入排行榜。</p>
+    <div class="actions">
+      <button type="submit" class="primary">验证并进入</button>
+      <button type="submit" value="ranking">进入排行榜</button>
+    </div>
+    <p id="login-status" class="status" role="status"></p>
+  </form>
+  <section class="card result stack" id="result" hidden aria-labelledby="published">
+    <h2 id="published">已发布</h2>
+    <p id="published-summary"></p>
+    <p class="muted">网页更新后，App 刷新即可收到任务。</p>
+    <div id="key-panel" class="stack" hidden>
+      <label>任务密钥<input id="key" readonly></label>
+      <div class="actions"><button type="button" id="copy">复制密钥</button><span id="copy-status" role="status"></span></div>
+      <p class="muted">请现在复制并发给需要查看链接的人。本机会保存一份，任务历史可再次查看；清理浏览器数据后会丢失。</p>
+    </div>
+    <div class="actions"><button type="button" id="next">新建任务</button></div>
+  </section>
+  <div class="actions" id="admin-nav" hidden>
+    <button type="button" id="nav-task">发布待办</button>
+    <button type="button" id="nav-history">任务历史</button>
+    <button type="button" id="nav-ota">版本更新公告</button>
+    <button type="button" id="nav-ranking">排行榜</button>
+  </div>
+  <section class="card stack" id="ota" hidden aria-labelledby="ota-heading">
+    <div class="actions">
+      <h2 id="ota-heading">版本更新公告</h2>
+      <button type="button" id="refresh-updates">刷新公告</button>
+    </div>
+    <p id="ota-status" class="status" role="status"></p>
+    <div class="stack" id="ota-announcements"></div>
+  </section>
+  <section class="card stack" id="ranking" hidden aria-labelledby="ranking-heading">
+    <h2 id="ranking-heading">跨设备排行榜</h2>
+    <div class="actions"><button type="button" id="ranking-return">返回发布待办</button></div>
+    <form id="ranking-login" class="stack">
+      <label>排行榜密钥<input name="token" type="password" autocomplete="off" required></label>
+      <div class="actions"><button class="primary" type="submit">验证密钥</button></div>
+    </form>
+    <form id="ranking-access" class="stack" hidden>
+      <div class="actions"><button id="ranking-refresh" class="primary" type="submit">刷新排行榜</button><button id="ranking-logout" type="button">更换密钥</button></div>
+    </form>
+    <p id="ranking-status" class="status" role="status"></p>
+    <form id="ranking-invite" class="stack" hidden>
+      <label>参与设备编号<input name="device" maxlength="36" required autocomplete="off" placeholder="粘贴 App 显示的设备编号"></label>
+      <div class="actions"><button type="submit">生成设备邀请码</button></div>
+      <label id="ranking-invite-result" hidden>邀请码（24 小时有效）<input name="invite" readonly></label>
+    </form>
+    <div class="ranking-table-wrap" id="ranking-table" hidden>
+      <table class="ranking-table">
+        <thead><tr><th scope="col">排名</th><th scope="col">App 昵称</th><th scope="col">签到</th><th scope="col">评论</th><th scope="col">转发</th><th scope="col">发帖</th><th scope="col">合计</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card stack" id="history" hidden aria-labelledby="history-heading">
+    <div class="actions">
+      <h2 id="history-heading">任务历史</h2>
+      <button id="refresh-history" type="button">刷新</button>
+    </div>
+    <p class="status" id="history-status" role="status"></p>
+    <div class="stack" id="history-items"></div>
+    <div class="actions"><button id="more-history" type="button" hidden>加载更早的任务</button></div>
+  </section>
+  <form id="editor" class="stack" hidden>
+    <section class="card stack" aria-labelledby="task-heading">
+      <h2 id="task-heading">任务设置</h2>
+      <label>任务名称<input name="name" maxlength="100" placeholder="默认使用创建时间"></label>
+      <label class="toggle"><input name="requiresKey" type="checkbox"> 查看链接需要密钥</label>
+      <p class="muted">未启用密钥时，发布的链接可公开读取。</p>
+      <fieldset id="task-marks">
+        <legend>投诉类型</legend>
+        <div class="marks" id="task-choices"></div>
+        <p class="muted">此处作为新链接的默认类型；每条链接都可以单独选择。</p>
+      </fieldset>
+      <label id="reason-field" hidden>任务默认具体原因<select name="reason"></select></label>
+    </section>
+    <section class="card stack" aria-labelledby="links-heading">
+      <h2 id="links-heading">链接与二维码</h2>
+      <label>批量粘贴链接<textarea id="paste" rows="3" placeholder="每行一个链接，也可用空格分隔"></textarea></label>
+      <p class="muted">支持：微博帖子链接（weibo.com/&lt;uid&gt;/&lt;id&gt;、m.weibo.cn/detail/&lt;id&gt;）、reportspamobile 举报页、用户主页（weibo.com/u/&lt;uid&gt;）、t.cn 短链。http 会自动升级为 https；weibo.cn/sinaurl 直达链接会自动转换为举报页。</p>
+      <div class="actions">
+        <button id="add" type="button">添加链接</button>
+        <label class="file-label">选择二维码图片<input id="files" type="file" accept="image/*" multiple></label>
+        <span class="muted">每次最多 9 张图片</span>
+      </div>
+      <p class="muted">每条链接可单独选择投诉类型和具体原因。</p>
+      <p class="status" id="import-status" role="status"></p>
+      <div id="links" class="stack"></div>
+    </section>
+    <div class="footer actions"><button id="publish" class="primary" type="submit">发布任务</button><p class="status" id="publish-status" role="status"></p></div>
+  </form>
+</main>
+</body>
+</html>
