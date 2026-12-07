@@ -1,11 +1,13 @@
-# 超话随手记 · 云端待办
+# chaohua-cloud-todo
 
-访问站点发布待办。在 GitHub 创建细粒度个人访问令牌时，选择本仓库，设置 **Contents → Read and write**。网页验证发布账号，并通过 GitHub API 更新 `latest.json`。关闭网页后，下次发布需要重新输入令牌。
+超话随手记的公开分发点，只保留 App 必须公开读取的静态文件：
 
-链接可批量粘贴，二维码图片每次最多选择九张。二维码在浏览器中识别。每批任务单选一个 1–18 号投诉类型，有具体原因时可继续选择。未填写的任务名称使用上海时间。
+- `updates/macos-arm64.json`、`updates/macos-x86_64.json`、`updates/windows-x64.json`、`updates/android-universal.json` —— App 检查更新用，`downloadURL` 指向 UGREEN NAS 分享链接；
+- `latest.json` —— 云待办批次数据，App 的「待办」页读取；
+- `.nojekyll` —— 保持 Pages 原样发布。
 
-启用密钥时，浏览器生成随机密钥并加密链接。任务名称、时间、任务编号和链接数量仍可公开读取。密钥在发布成功后显示。未启用密钥的任务链接公开，并可能保留在提交历史中。
+不放在这里的东西：
 
-macOS 1.2.1.6 在「微博任务」读取本站 `latest.json` 中最近五批任务。旧版继续显示最新一批。管理员登录后可在「任务历史」查看仓库中之前发布的批次。GitHub Pages 构建完成后，App 刷新即可收到任务。
-
-「排行榜」可沿用首页登录的 GitHub 密钥，也可单独输入有私有排行榜仓库 Contents 权限的 GitHub 密钥。验证通过后可查看总榜、生成设备邀请码。App 直接读取和更新私有 GitHub 仓库；仓库令牌由 App 保存在本机 macOS 钥匙串，打开排行榜时自动同步。
+- 安装包：在私有仓库 `chaohua-installers` 与 NAS `超话随手记/历史版本/`，用户下载走 UGREEN 或飞书文档；
+- 管理页（发布云端待办）：在私有仓库 `chaohua-installers/admin/`，本地启动；
+- 源码：仅本地。
