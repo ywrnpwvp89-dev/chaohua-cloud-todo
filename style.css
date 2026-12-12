@@ -54,6 +54,9 @@ legend { padding: 0 0 6px; font-weight: 650; }
 .mark input:focus-visible + span { outline: 3px solid #2765ce; outline-offset: 2px; }
 .mark input:disabled + span { cursor: default; opacity: .55; }
 .link { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 10px; min-width: 0; }
+.link-original input { font-weight: 400; }
+.original-batch { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; }
+#original-batch-status:empty { display: none; }
 .link-url { overflow-wrap: anywhere; font-weight: 650; }
 .muted { color: var(--muted); font-size: .9rem; }
 .status { color: #852b28; overflow-wrap: anywhere; }
@@ -68,6 +71,7 @@ legend { padding: 0 0 6px; font-weight: 650; }
 .history-entry summary span { margin-left: .7em; }
 .history-body { padding: 0 14px 14px; }
 .history-links { margin: 0; padding-inline-start: 22px; overflow-wrap: anywhere; }
+.history-original { display: block; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 
 .ranking-table-wrap { overflow-x: auto; }
 .ranking-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
