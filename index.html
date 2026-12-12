@@ -8,7 +8,7 @@
 <title>发布云端待办 · 超话随手记</title>
 <link rel="stylesheet" href="./style.css">
 <script src="./jsQR.js" defer></script>
-<script src="./admin.js?v=20261206-keys" type="module"></script>
+<script src="./admin.js?v=20261212-original" type="module"></script>
 </head>
 <body>
 <main class="shell">
@@ -114,6 +114,14 @@
         <span class="muted">每次最多 9 张图片</span>
       </div>
       <p class="muted">每条链接可单独选择投诉类型和具体原因。</p>
+      <div id="original-batch" class="original-batch stack" hidden>
+        <label>批量填写来源链接<input id="original-batch-input" type="text" inputmode="url" autocomplete="off" maxlength="2048" placeholder="https://…"></label>
+        <div class="actions">
+          <button id="apply-original-batch" type="button">把此链接填到所有需要来源链接的链接行</button>
+          <span class="muted" id="original-batch-status" role="status"></span>
+        </div>
+        <p class="muted">只会填入当前类型/原因需要来源链接的链接行（参考来源链接、原作品链接都适用）。</p>
+      </div>
       <p class="status" id="import-status" role="status"></p>
       <div id="links" class="stack"></div>
     </section>
