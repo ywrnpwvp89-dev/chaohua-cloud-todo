@@ -1,4 +1,4 @@
-import { complaintCatalog, normalizeComplaintLink } from './complaint-catalog.js';
+import { complaintCatalog, needsOriginalUrl, normalizeComplaintLink, normalizeOriginalUrl } from './complaint-catalog.js?v=20261212-original';
 
 export const owner = 'ywrnpwvp89-dev';
 export const repository = 'chaohua-cloud-todo';
@@ -64,25 +64,37 @@ export async function makeFeed(payload, now = new Date()) {
   const choice = complaintCatalog.find(({ number }) => number === payload.number);
   const selectedReason = payload.reason || undefined;
   const defaultReason = selectedReason || choice?.reason || '';
-  if (!choice || (choice.reasons?.length && !choice.reasons.includes(defaultReason)) ||
-      (defaultReason && !choice.reasons?.includes(defaultReason)) ||
-      normalizedLinks.some((link) => {
-        const number = Number(link.number || payload.number);
-        const linkChoice = complaintCatalog.find((item) => item.number === number);
-        const reason = link.reason || (number === choice.number ? defaultReason : linkChoice?.reason || '');
-        return !linkChoice || (linkChoice.reasons?.length && !linkChoice.reasons.includes(reason)) ||
-          (reason && !linkChoice.reasons?.includes(reason));
-      })) {
-    throw new Error('请选择有效的投诉类型和原因。');
-  }
-  const id = crypto.randomUUID();
-  const links = normalizedLinks.map((link) => {
+  const effectiveLinks = normalizedLinks.map((link) => {
     const number = Number(link.number || payload.number);
     const linkChoice = complaintCatalog.find((item) => item.number === number);
-    const reason = link.reason || (number === choice.number ? defaultReason : linkChoice?.reason || '');
+    const reason = link.reason || (number === choice?.number ? defaultReason : linkChoice?.reason || '');
+    return { link, number, linkChoice, reason };
+  });
+  if (!choice || (choice.reasons?.length && !choice.reasons.includes(defaultReason)) ||
+      (defaultReason && !choice.reasons?.includes(defaultReason)) ||
+      effectiveLinks.some(({ linkChoice, reason }) =>
+        !linkChoice || (linkChoice.reasons?.length && !linkChoice.reasons.includes(reason)) ||
+        (reason && !linkChoice.reasons?.includes(reason)))) {
+    throw new Error('请选择有效的投诉类型和原因。');
+  }
+  // 来源链接（originalUrl）按“本条生效的投诉类型/原因”校验；需要却缺失或非法时阻止发布。
+  effectiveLinks.forEach(({ link, linkChoice, reason }, index) => {
+    const rule = needsOriginalUrl(linkChoice.number, reason);
+    if (!rule.required) return;
+    const raw = String(link.originalUrl ?? '').trim();
+    if (!normalizeOriginalUrl(raw)) {
+      throw new Error(raw
+        ? '第 ' + (index + 1) + ' 条链接的' + rule.label + '无效：请填写 http/https 链接（不超过 2048 字符）后再发布。'
+        : '第 ' + (index + 1) + ' 条链接的投诉类型需要' + rule.label + '，请填写后再发布。');
+    }
+  });
+  const id = crypto.randomUUID();
+  const links = effectiveLinks.map(({ link, number, linkChoice, reason }) => {
+    const originalUrl = normalizeOriginalUrl(link.originalUrl);
     return {
       url: link.url, marks: link.marks || [], id: crypto.randomUUID(),
       number, category: linkChoice.category, ...(reason ? { reason } : {}),
+      ...(originalUrl ? { originalUrl } : {}),
     };
   });
   const task = {
