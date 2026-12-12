@@ -1,5 +1,5 @@
-import { createRankingInvite, decryptLinks, loadRanking, loadTaskHistory, makeFeed, publishFeed, replaceFeed, verifyPublisher } from './feed.js?v=20261206-keys';
-import { complaintCatalog, normalizeComplaintLink } from './complaint-catalog.js';
+import { createRankingInvite, decryptLinks, loadRanking, loadTaskHistory, makeFeed, publishFeed, replaceFeed, verifyPublisher } from './feed.js?v=20261212-original';
+import { complaintCatalog, needsOriginalUrl, normalizeComplaintLink, normalizeOriginalUrl } from './complaint-catalog.js?v=20261212-original';
 
 const $ = (selector) => document.querySelector(selector);
 const editor = $('#editor');
@@ -93,6 +93,9 @@ function make(tag, properties = {}) {
 const choices = $('#task-choices');
 const reasonField = $('#reason-field');
 const reasonInput = editor.elements.reason;
+const originalBatch = $('#original-batch');
+const originalBatchInput = $('#original-batch-input');
+const originalBatchStatus = $('#original-batch-status');
 for (const { number, category, reason } of complaintCatalog) {
   const label = make('label', { className: 'mark' });
   const radio = make('input', { type: 'radio', name: 'number', value: String(number), required: true });
@@ -159,8 +162,92 @@ function refreshLinkReasons() {
     select.closest('label').hidden = !reasons.length;
     select.required = reasons.length > 0 && !fallback;
   }
+  refreshOriginalFields();
 }
 reasonInput.addEventListener('change', refreshLinkReasons);
+
+// “本条生效的类型/原因”与 feed.js 的归一化规则一致：链接自己填了就用；
+// 没填时若与任务类型相同则沿用任务默认原因，否则使用该类型默认原因。
+function effectiveReason(number, linkReason) {
+  const reason = String(linkReason || '').trim();
+  if (reason) return reason;
+  const taskNumber = selectedTaskNumber();
+  if (number && number === taskNumber) return reasonInput.value || catalogChoice(taskNumber)?.reason || '';
+  return catalogChoice(number)?.reason || '';
+}
+
+function linkRule(link) {
+  const number = Number(link.typeInput.value) || selectedTaskNumber();
+  return needsOriginalUrl(number, effectiveReason(number, link.reasonInput.value));
+}
+
+function linkIndex(target) {
+  let index = 0;
+  for (const link of links.values()) {
+    index += 1;
+    if (link === target) return index;
+  }
+  return 0;
+}
+
+function refreshOriginalFields() {
+  let requiredCount = 0;
+  for (const link of links.values()) {
+    const rule = linkRule(link);
+    link.originalLabel.hidden = !rule.required;
+    // 隐藏时改为 text，避免遗留的隐藏值参与 type=url 的原生校验；切回需要时恢复 url。
+    link.originalInput.type = rule.required ? 'url' : 'text';
+    link.originalInput.required = rule.required;
+    if (!rule.required) continue;
+    requiredCount += 1;
+    link.originalLabel.firstChild.nodeValue = rule.label;
+    link.originalInput.setAttribute('aria-label', '第 ' + linkIndex(link) + ' 条链接的' + rule.label);
+  }
+  originalBatch.hidden = requiredCount === 0;
+  if (!requiredCount) originalBatchStatus.textContent = '';
+}
+
+function originalMessage(link, raw) {
+  const index = linkIndex(link);
+  const label = linkRule(link).label || '来源链接';
+  return raw
+    ? '第 ' + index + ' 条链接的' + label + '无效：请填写 http/https 链接（不超过 2048 字符）后再发布。'
+    : '第 ' + index + ' 条链接的投诉类型需要' + label + '，请填写后再发布。';
+}
+
+function validateOriginalFields() {
+  for (const link of links.values()) {
+    const rule = linkRule(link);
+    if (!rule.required) continue;
+    const raw = link.originalInput.value.trim();
+    if (!normalizeOriginalUrl(raw)) return { message: originalMessage(link, raw), input: link.originalInput };
+  }
+  return null;
+}
+
+$('#apply-original-batch').onclick = () => {
+  const value = originalBatchInput.value.trim();
+  if (!value) {
+    originalBatchStatus.textContent = '请先填写要批量应用的来源链接。';
+    originalBatchInput.focus();
+    return;
+  }
+  const normalized = normalizeOriginalUrl(value);
+  if (!normalized) {
+    originalBatchStatus.textContent = '链接格式无效：请填写 http/https 链接（不超过 2048 字符）。';
+    originalBatchInput.focus();
+    return;
+  }
+  let count = 0;
+  for (const link of links.values()) {
+    if (link.originalLabel.hidden) continue;
+    link.originalInput.value = normalized;
+    count += 1;
+  }
+  originalBatchStatus.textContent = count
+    ? '已填入 ' + count + ' 条需要来源链接的链接行。'
+    : '当前没有需要来源链接的链接行。';
+};
 
 function addURL(value) {
   if (value.length > 2048 || /\s|[\u0000-\u001f\u007f]/u.test(value)) {
@@ -184,13 +271,27 @@ function addURL(value) {
   typeSelect.value = defaultNumber ? String(defaultNumber) : '';
   const reasonLabel = make('label', { textContent: '此链接的具体原因' });
   const linkReason = make('select');
+  const originalLabel = make('label', { className: 'link-original', hidden: true });
+  const originalInput = make('input', {
+    type: 'url', maxLength: 2048, autocomplete: 'off', placeholder: 'https://…',
+  });
+  originalLabel.append(document.createTextNode(''), originalInput);
+  originalInput.addEventListener('invalid', (event) => {
+    event.preventDefault();
+    const link = links.get(url.href);
+    if (!link) return;
+    publishStatus.textContent = originalMessage(link, link.originalInput.value.trim());
+    link.originalInput.focus();
+  });
   typeLabel.append(typeSelect);
   remove.setAttribute('aria-label', '移除链接 ' + url.href);
-  remove.onclick = () => { links.delete(url.href); item.remove(); };
+  remove.onclick = () => { links.delete(url.href); item.remove(); refreshOriginalFields(); };
   reasonLabel.append(linkReason);
   heading.append(make('span', { className: 'link-url', textContent: url.href }), remove);
-  item.append(heading, typeLabel, reasonLabel);
-  links.set(url.href, { item, typeInput: typeSelect, reasonInput: linkReason, typeCustomized: false });
+  item.append(heading, typeLabel, reasonLabel, originalLabel);
+  links.set(url.href, {
+    item, typeInput: typeSelect, reasonInput: linkReason, originalLabel, originalInput, typeCustomized: false,
+  });
   typeSelect.addEventListener('change', () => {
     const link = links.get(url.href);
     if (!link) return;
@@ -198,6 +299,7 @@ function addURL(value) {
     link.reasonInput.value = '';
     refreshLinkReasons();
   });
+  linkReason.addEventListener('change', refreshOriginalFields);
   list.append(item);
   refreshLinkReasons();
   return true;
@@ -284,14 +386,26 @@ editor.addEventListener('submit', async (event) => {
     paste.focus();
     return;
   }
+  const originalError = validateOriginalFields();
+  if (originalError) {
+    publishStatus.textContent = originalError.message;
+    originalError.input.focus();
+    return;
+  }
   const payload = {
     name: editor.elements.name.value,
     requiresKey: editor.elements.requiresKey.checked,
     number: selectedTaskNumber(),
     reason: reasonInput.value,
-    links: Array.from(links, ([url, link]) => ({
-      url, marks: [], number: Number(link.typeInput.value || selectedTaskNumber()), reason: link.reasonInput.value,
-    })),
+    links: Array.from(links, ([url, link]) => {
+      const number = Number(link.typeInput.value || selectedTaskNumber());
+      const item = { url, marks: [], number, reason: link.reasonInput.value };
+      if (linkRule(link).required) {
+        const originalUrl = normalizeOriginalUrl(link.originalInput.value);
+        if (originalUrl) item.originalUrl = originalUrl;
+      }
+      return item;
+    }),
   };
   busy = true;
   const controls = Array.from(editor.elements).filter((item) => item.matches('input, textarea, select, button'));
@@ -341,6 +455,8 @@ $('#next').onclick = () => {
   updateReason();
   list.replaceChildren();
   links.clear();
+  originalBatchStatus.textContent = '';
+  refreshOriginalFields();
   $('#result').hidden = true;
   $('#published-summary').textContent = '';
   $('#key').value = '';
@@ -369,6 +485,22 @@ $('#nav-history').onclick = () => {
 };
 refreshHistory.onclick = () => showHistory(true);
 moreHistory.onclick = () => showHistory(false);
+
+function historyOriginalLabel(task, item) {
+  const taskNumber = Number(task.number || 0);
+  const number = Number(item.number || taskNumber);
+  const reason = item.reason || (number === taskNumber ? task.reason : '') || '';
+  return needsOriginalUrl(number, reason).label || '来源链接';
+}
+
+function appendOriginalLine(line, task, item) {
+  const originalUrl = normalizeOriginalUrl(item.originalUrl);
+  if (!originalUrl) return;
+  const extra = make('span', { className: 'history-original' });
+  extra.append(document.createTextNode(historyOriginalLabel(task, item) + '：'));
+  extra.append(make('a', { href: originalUrl, textContent: originalUrl, target: '_blank', rel: 'noopener noreferrer' }));
+  line.append(extra);
+}
 
 function historyEntry(record) {
   const { task, links } = record;
@@ -414,6 +546,7 @@ function historyEntry(record) {
             } else {
               line.textContent = item.url;
             }
+            appendOriginalLine(line, record.task, item);
             list.append(line);
           }
           linksBox.replaceChildren(list);
@@ -433,13 +566,14 @@ function historyEntry(record) {
     body.append(reset);
   } else {
     const urls = make('ul', { className: 'history-links' });
-    for (const { url } of links || []) {
+    for (const link of links || []) {
       const item = make('li');
-      if (/^https?:\/\//i.test(url)) {
-        item.append(make('a', { href: url, textContent: url, target: '_blank', rel: 'noopener noreferrer' }));
+      if (/^https?:\/\//i.test(link.url)) {
+        item.append(make('a', { href: link.url, textContent: link.url, target: '_blank', rel: 'noopener noreferrer' }));
       } else {
-        item.textContent = url;
+        item.textContent = link.url;
       }
+      appendOriginalLine(item, record.task, link);
       urls.append(item);
     }
     body.append(urls);
@@ -452,12 +586,26 @@ function showResetForm(entry, record) {
   if (entry.querySelector('.reset-key')) return;
   const { task } = record;
   const number = Number(task.number || task.marks?.[0] || 0);
+  const taskReason = task.reason || catalogChoice(number)?.reason || '';
+  const originalRule = needsOriginalUrl(number, taskReason);
+  const originalLabel = make('label', { className: 'link-original', hidden: !originalRule.required });
+  const originalInput = make('input', {
+    type: 'url', maxLength: 2048, autocomplete: 'off', placeholder: 'https://…', required: originalRule.required,
+  });
+  originalLabel.append(document.createTextNode(originalRule.label), originalInput);
+  originalInput.addEventListener('invalid', (event) => {
+    event.preventDefault();
+    status.textContent = originalInput.value.trim()
+      ? '本任务类型的' + originalRule.label + '无效：请填写 http/https 链接（不超过 2048 字符）。'
+      : '本任务类型需要' + originalRule.label + '，请填写后再生成新密钥。';
+    originalInput.focus();
+  });
   const form = make('form', { className: 'stack reset-key' });
   const label = make('label', { textContent: '重新粘贴这批链接（每行一条）' });
   const area = make('textarea', { rows: 4, required: true, placeholder: '每行一个微博链接' });
   const status = make('p', { className: 'status' });
   const submit = make('button', { type: 'submit', className: 'primary', textContent: '生成新密钥并替换任务' });
-  form.append(label, area, submit, status);
+  form.append(label, area, originalLabel, submit, status);
   entry.append(form);
   if (!number) {
     status.textContent = '该任务缺少投诉类型，无法重置；请新建任务。';
@@ -465,24 +613,40 @@ function showResetForm(entry, record) {
     return;
   }
   const saved = taskVault()[task.id];
-  if (saved?.links?.length) {
-    area.value = saved.links.join('\n');
-  } else if (saved?.key) {
+  if (saved?.links?.length) area.value = saved.links.join('\n');
+  if (saved?.key) {
     decryptLinks(record.sealedLinks, saved.key)
-      .then((items) => { area.value = items.map((item) => item.url).join('\n'); })
+      .then((items) => {
+        if (!area.value) area.value = items.map((item) => item.url).join('\n');
+        if (originalRule.required) {
+          const values = [...new Set(items.map((item) => normalizeOriginalUrl(item.originalUrl)).filter(Boolean))];
+          if (values.length === 1) originalInput.value = values[0];
+        }
+      })
       .catch(() => {});
   }
   form.onsubmit = async (event) => {
     event.preventDefault();
     const urls = area.value.trim().split(/\s+/u).filter(Boolean);
     if (!urls.length) { status.textContent = '至少粘贴一条链接。'; return; }
+    let originalUrl = '';
+    if (originalRule.required) {
+      originalUrl = normalizeOriginalUrl(originalInput.value);
+      if (!originalUrl) {
+        status.textContent = '本任务类型需要' + originalRule.label + '，请填写 http/https 链接（不超过 2048 字符）后再生成新密钥。';
+        originalInput.focus();
+        return;
+      }
+    }
     submit.disabled = true;
     status.textContent = '正在生成新密钥并替换…';
     try {
       const { feed, key } = await makeFeed({
         name: task.name, requiresKey: true, number,
-        reason: task.reason || '',
-        links: urls.map((url) => ({ url, marks: [], number, reason: task.reason || '' })),
+        reason: taskReason,
+        links: urls.map((url) => ({
+          url, marks: [], number, reason: taskReason, ...(originalUrl ? { originalUrl } : {}),
+        })),
       });
       feed.task.id = task.id;
       feed.task.createdAt = task.createdAt;
