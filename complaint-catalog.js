@@ -28,6 +28,36 @@ export const complaintCatalog = [
   { number: 18, category: '权益投诉', reasons: ['人身权益', '涉企侵权', '知识产权', '内容抄袭'] },
 ];
 
+// 微博举报页对两类投诉强制要求“来源链接”（提交字段 originalUrl）。
+// 判定按“本条生效的投诉类型 + 具体原因”，与四端约定一致：
+//   不实信息 · 造谣传谣 → 参考来源链接；权益投诉 · 内容抄袭 → 原作品链接。
+export const originalUrlRules = [
+  { category: '不实信息', reason: '造谣传谣', label: '参考来源链接' },
+  { category: '权益投诉', reason: '内容抄袭', label: '原作品链接' },
+];
+
+/** 按“本条生效的投诉类型/具体原因”判断是否需要来源链接，返回 { required, label }。 */
+export function needsOriginalUrl(number, reason) {
+  const choice = complaintCatalog.find((item) => item.number === Number(number));
+  const effectiveReason = String(reason ?? '').trim();
+  if (!choice || !effectiveReason) return { required: false, label: '' };
+  const rule = originalUrlRules.find((item) => item.category === choice.category && item.reason === effectiveReason);
+  return rule ? { required: true, label: rule.label } : { required: false, label: '' };
+}
+
+/** 校验并返回可用的来源链接（trim 后 http/https、长度 ≤ 2048）；不符合时返回 ''（按未填写处理）。 */
+export function normalizeOriginalUrl(value) {
+  const text = String(value ?? '').trim();
+  if (!text || text.length > 2048 || /\s|[\u0000-\u001f\u007f]/u.test(text)) return '';
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return '';
+  }
+  return /^https?:$/.test(url.protocol) && url.hostname ? text : '';
+}
+
 const complaintHosts = new Set([
   't.cn', 'weibo.com', 'www.weibo.com', 'm.weibo.cn', 'weibo.cn',
   'service.account.weibo.com',
